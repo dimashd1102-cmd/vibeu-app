@@ -327,8 +327,11 @@ function dirRank() {
   const sc = {}; DIRS.forEach((d) => { sc[d.id] = 0; });
   const a = myArch(); if (a && a.directions) Object.entries(a.directions).forEach(([k, v]) => { if (k in sc) sc[k] += v * 2; });
   const sw = swipeS();
-  sw.likes.forEach((id) => { const c = byId(SW, id); c && arr(c.directions).forEach((k) => { if (k in sc) sc[k] += 1; }); });
-  sw.dislikes.forEach((id) => { const c = byId(SW, id); c && arr(c.directions).forEach((k) => { if (k in sc) sc[k] -= 0.4; }); });
+  /* у направлений разное число карточек (у «Образования» две, у остальных три) — выравниваем вес */
+  const swN = {}; SW.forEach((c) => arr(c.directions).forEach((k) => { swN[k] = (swN[k] || 0) + 1; })); const swMax = Math.max(1, ...Object.values(swN));
+  const swW = (k) => swMax / (swN[k] || swMax);
+  sw.likes.forEach((id) => { const c = byId(SW, id); c && arr(c.directions).forEach((k) => { if (k in sc) sc[k] += swW(k); }); });
+  sw.dislikes.forEach((id) => { const c = byId(SW, id); c && arr(c.directions).forEach((k) => { if (k in sc) sc[k] -= 0.4 * swW(k); }); });
   S.profile.subjects.forEach((sid) => { const s = byId(SUBJECTS, sid); s && s.d.forEach((k) => { if (k in sc) sc[k] += 0.5; }); });
   if (interestsDone()) {
     const r = riasec();
