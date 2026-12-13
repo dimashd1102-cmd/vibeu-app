@@ -563,3 +563,273 @@ a{color:inherit}
 .deck.ud{height:480px}
 .ucb>*{margin:0}
 .sw.uc .ucph .ulogo img{position:static;inset:auto;object-fit:contain}
+
+/* ===== v6: аудит 13.12 — слой эффектов, движение, новая главная, пробы-смены ===== */
+.device{isolation:isolate}
+.fx{position:absolute;inset:0;pointer-events:none;z-index:40;overflow:hidden}
+.fx .toast{top:60px;pointer-events:none;animation:toastin 320ms var(--ease) both}
+.in-tg .fx .toast{top:calc(10px + env(safe-area-inset-top))}
+.toast.out{animation:toastout 200ms var(--ease) both}
+@keyframes toastin{from{opacity:0;transform:translateY(-16px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes toastout{to{opacity:0;transform:translateY(-12px)}}
+.confetti i{animation-name:burst2}
+.confetti i.k{color:var(--text)}
+.confetti i b{display:block;width:10px;height:10px;border-radius:3px;background:var(--vu-lime);box-shadow:0 0 0 1.5px #111}
+@keyframes burst2{0%{transform:translate(0,0) scale(.2) rotate(0);opacity:1}70%{opacity:1}100%{transform:translate(var(--x),var(--y)) scale(var(--s,1)) rotate(260deg);opacity:0}}
+.flycoin{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;animation:fly 760ms cubic-bezier(.5,-.2,.6,1) both}
+.flycoin svg{width:100%;height:100%}
+@keyframes fly{0%{transform:translate(0,0) scale(.3);opacity:0}18%{transform:translate(0,-18px) scale(1.15);opacity:1}100%{transform:translate(var(--tx),var(--ty)) scale(.6);opacity:.2}}
+.bump{animation:bump 420ms var(--ease)}
+@keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.18)}100%{transform:scale(1)}}
+/* новый уровень */
+.lvlup{position:absolute;inset:0;pointer-events:auto;background:var(--scrim);display:flex;align-items:center;justify-content:center;padding:24px;animation:fade var(--dur) both}
+.lvlcard{width:100%;max-width:320px;background:var(--vu-lime);color:#111;border-radius:28px;padding:24px;text-align:center;animation:pop 520ms var(--ease) both;--text-2:#111}
+.lvlcard .cap{color:#111;text-transform:uppercase;letter-spacing:.06em}
+.lvlcard .ava-xl{width:128px;height:128px;margin:12px auto 0}
+.lvlcard .display{font-size:64px;line-height:64px}
+.lvlcard .mainbtn{background:#111;color:#fff}
+.lvlperks{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;text-align:left}
+.lvlperks li{display:flex;gap:10px;align-items:center;background:#fff;border-radius:12px;padding:10px 12px;font:600 14px/18px var(--vu-font)}
+.lvlperks svg{width:16px;height:16px}
+
+/* переходы между экранами */
+.scroll.in-fwd{animation:infwd 300ms var(--ease) both}
+.scroll.in-back{animation:inback 300ms var(--ease) both}
+.scroll.in-tab{animation:fade 200ms var(--ease) both}
+@keyframes infwd{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
+@keyframes inback{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
+.enter>*:nth-child(6){animation-delay:200ms}.enter>*:nth-child(7){animation-delay:240ms}.enter>*:nth-child(8){animation-delay:280ms}.enter>*:nth-child(n+9){animation-delay:320ms}
+.tab i{transition:background var(--dur) var(--ease),transform var(--dur) var(--ease)}
+.nv .tab.on i{animation:tabpop 360ms var(--ease)}
+@keyframes tabpop{0%{transform:scale(.7)}60%{transform:scale(1.08)}100%{transform:none}}
+.tab:active i{transform:scale(.9)}
+/* отклик на нажатие — у всего, что нажимается */
+.card[data-a],.list-item[data-a],.prof,.news,.quest,.dir,.uni .ub,.towercard,.umhero,.procard,.hub button,.cc,.pcard,.funcard[data-a],.trow[data-a],.d3,.paycard,.tile[data-a],.kb button,.minibtn,.follow,.ab button,.swbtns button,.bdg{transition:transform var(--fast) var(--ease),background var(--fast),opacity var(--fast)}
+.card[data-a]:active,.list-item[data-a]:active,.prof:active,.news:active,.quest:active,.dir:active,.towercard:active,.umhero:active,.procard:active,.pcard:active,.funcard[data-a]:active,.d3:active,.paycard:active{transform:scale(.985)}
+.hub button:active,.cc:active,.minibtn:active,.follow:active,.ab button:active,.swbtns button:active{transform:scale(.95)}
+.opt.dim{opacity:.4}
+.mainbtn.dark{background:#111;color:#fff}
+.mainbtn svg{width:18px;height:18px}
+.textbtn.sm{padding:0;min-height:0;font-size:14px}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.scrollx{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+.scrollx::-webkit-scrollbar{display:none}
+.scrollx .chip{flex:none}
+.mt12.scrollx{margin-top:12px}
+.sheet{animation:sheetup 360ms var(--ease) both}
+@keyframes sheetup{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+
+/* аватар: моргает и чуть покачивается */
+.av-eyes{transform-box:fill-box;transform-origin:center;animation:blink 4.6s infinite}
+@keyframes blink{0%,91%,100%{transform:scaleY(1)}94%,96%{transform:scaleY(.12)}}
+.ava-xl .av-fig,.bobbing .av-fig,.avbtn .av-fig{animation:bob 3.4s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.ava svg,.ava-xl svg{border-radius:22%;overflow:hidden}
+.avbtn{width:64px;height:64px;border-radius:18px;transition:transform var(--fast) var(--ease)}
+.avbtn:active{transform:scale(.94)}
+
+/* интро: быстрее, кнопка появляется раньше */
+.q:nth-child(1){animation-delay:80ms}.q:nth-child(1)::after{animation-delay:900ms}
+.q:nth-child(2){animation-delay:240ms}.q:nth-child(2)::after{animation-delay:1000ms}
+.q:nth-child(3){animation-delay:400ms}.q:nth-child(3)::after{animation-delay:1100ms}
+.q:nth-child(4){animation-delay:560ms}.q:nth-child(4)::after{animation-delay:1200ms}
+.promise{animation-delay:1450ms}.what{animation-delay:1550ms}.steps4{animation-delay:1650ms}.trust{animation-delay:1800ms}.late{animation-delay:1200ms}
+.step4{animation:none}
+.stagehead{position:relative;overflow:hidden}
+.stagestar{position:absolute;right:-90px;bottom:-60px;width:300px;height:300px;opacity:.07;color:#111;animation:spin 30s linear infinite;pointer-events:none}
+.stagestar svg{width:100%;height:100%}
+.nv .stagehead .bigN{animation:pop 560ms var(--ease) both}
+.deck .sw.top{animation:cardin 320ms var(--ease) both}
+@keyframes cardin{from{transform:scale(.94) translateY(16px);opacity:.9}to{transform:none;opacity:1}}
+.nv .strengths span{animation:pop 420ms var(--ease) both}
+.strengths span:nth-child(2){animation-delay:90ms}.strengths span:nth-child(3){animation-delay:180ms}.strengths span:nth-child(4){animation-delay:270ms}
+
+/* ---------- главная ---------- */
+.home .sec{margin:28px 0 12px}
+.hello{display:flex;align-items:center;gap:12px;padding:4px 0 16px}
+.hello .h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lvl{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.lvl .bar{height:6px;flex:none}
+.pills{display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex:none}
+.streak.hot svg{color:var(--text);animation:flame 1.6s ease-in-out infinite;transform-origin:50% 90%}
+@keyframes flame{0%,100%{transform:scale(1) rotate(-3deg)}50%{transform:scale(1.14) rotate(3deg)}}
+.streak.onbg{background:var(--bg)}
+.coinpill{transition:transform var(--fast)}
+.nstep{position:relative;overflow:hidden}
+.nstep>*{position:relative}
+.nstep .nstar{position:absolute;right:-56px;top:-56px;width:190px;height:190px;opacity:.09;animation:spin 28s linear infinite}
+.nstep .nstar svg{width:100%;height:100%}
+.nstep .cap{color:#111;opacity:.75}
+.nstep .nrew{text-align:center;opacity:.7}
+.tdy{padding:14px 14px 12px;display:flex;flex-direction:column;gap:4px}
+.seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:8px}
+.seg3 i{height:6px;border-radius:var(--pill);background:var(--surface-2);transition:background var(--slow) var(--ease)}
+.seg3 i.on{background:var(--vu-lime);box-shadow:inset 0 0 0 1px rgba(17,17,17,.14)}
+.trow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 0;border-top:1px solid var(--border)}
+.trow:first-of-type{border-top:0}
+.seg3+.trow{border-top:0}
+.trow.col{flex-direction:column;align-items:stretch;gap:0}
+.trow .grow>.cap,.trow .grow>.lbl{display:block}
+.trow .grow>.lbl{margin-top:2px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.trow .pic{width:40px;height:40px;border-radius:12px}
+.trow.done .pic{background:var(--vu-lime);color:#111}
+.trow.done .grow>.lbl{color:var(--text-2)}
+.rw{flex:none;font:600 12px/16px var(--vu-font);height:26px;padding:0 10px;border-radius:var(--pill);background:var(--bg);display:inline-flex;align-items:center;white-space:nowrap}
+.rw .coin{width:14px;height:14px}
+.trow.done .rw{background:none;color:var(--text-2);padding:0}
+.tdy .ab{margin-top:10px}
+.dnote{margin-top:10px;padding:10px 12px;border-radius:var(--r-s);background:var(--bg)}
+.tfoot{padding-top:10px;border-top:1px solid var(--border);margin-top:4px;display:flex;align-items:center;gap:6px}
+.tfoot svg{width:14px;height:14px;flex:none}
+.d3{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;padding:8px}
+.d3i{display:flex;align-items:center;gap:12px;padding:8px;border-radius:var(--r-s)}
+.d3i i{width:36px;height:36px;border-radius:12px;background:var(--bg);display:flex;align-items:center;justify-content:center;flex:none}
+.d3i b{flex:1;font:600 15px/20px var(--vu-font)}
+.d3i.first{background:var(--bg)}
+.d3i.first i{background:var(--vu-lime);color:#111}
+.d3i.first b{font-size:17px}
+.d3f{display:flex;flex-direction:column;gap:6px;padding:10px 8px 6px;border-top:1px solid var(--border);margin-top:4px}
+.d3f .row{justify-content:space-between}
+/* башня — спокойная карточка: лаймовый герой на экране один */
+.towercard{background:var(--surface);color:var(--text);--text-2:var(--text-2);padding:16px 16px 0}
+.towercard .cap{color:var(--text-2)}
+.tc-b.go{background:var(--vu-lime);color:#111;animation:nudge 2.4s var(--ease) infinite}
+@keyframes nudge{0%,80%,100%{transform:none}88%{transform:translateY(-3px)}94%{transform:translateY(0)}}
+.tower.mini .floor{background:var(--inv-bg)}
+[data-theme="dark"] .tower.mini .floor{background:#2E2E2E}
+.tower.mini .crane{border-color:var(--text)}.tower.mini .crane::after{background:var(--text)}
+.tower.mini .roof{color:var(--text)}
+.tower.mini .plot{border-color:var(--border);color:var(--text-2)}
+.tower.mini .ground{background:var(--text)}
+.floor{animation:none}
+.enter .floor{animation:up var(--slow) var(--ease) both}
+.floor.fresh{animation:drop 620ms cubic-bezier(.3,1.5,.5,1) both}
+@keyframes drop{0%{opacity:0;transform:translateY(-70px) scale(.96)}60%{opacity:1}100%{transform:none}}
+.tower .crane{transform-origin:0 100%;animation:crane 3.2s ease-in-out infinite}
+@keyframes crane{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(3deg)}}
+.tower .roof{animation:spin 14s linear infinite}
+.floor.next .minibtn.go{animation:nudge 2.4s var(--ease) infinite}
+.fun{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px 4px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.fun::-webkit-scrollbar{display:none}
+.funcard{flex:none;width:78%;max-width:300px;min-height:150px;scroll-snap-align:start;scroll-margin-left:16px;background:var(--surface);border-radius:var(--r-l);padding:16px;text-align:left;display:flex;flex-direction:column;position:relative}
+.funcard .ab{margin-top:auto;padding-top:12px}
+.funcard .ab button{text-align:center}
+.funcard .lbl{display:block}
+.funico{margin-top:auto;width:36px;height:36px;border-radius:12px;background:var(--bg);display:flex;align-items:center;justify-content:center}
+.nv .coll .cc{animation:up var(--slow) var(--ease) both}
+.coll .cc:nth-child(2){animation-delay:40ms}.coll .cc:nth-child(3){animation-delay:80ms}.coll .cc:nth-child(4){animation-delay:120ms}.coll .cc:nth-child(n+5){animation-delay:160ms}
+.cc.tried svg{animation:none}
+.cc.flip{animation:flip 900ms var(--ease) both}
+@keyframes flip{0%{transform:perspective(600px) rotateY(180deg) scale(.7);opacity:0}55%{opacity:1}100%{transform:perspective(600px) rotateY(0) scale(1)}}
+.umhero .umst svg{animation:beat 2.2s ease-in-out infinite}
+@keyframes beat{0%,70%,100%{transform:scale(1)}78%{transform:scale(1.2)}86%{transform:scale(1)}}
+.nv .bdg.on i{animation:pop 520ms var(--ease) both}
+.nv .bar i{animation:barin 700ms var(--ease) both}
+@keyframes barin{from{transform:scaleX(0)}to{transform:none}}
+.bar i{transform-origin:0 50%}
+
+/* ---------- профессии ---------- */
+.pcards{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:0 16px 4px;scroll-snap-type:x proximity;scrollbar-width:none}
+.pcards::-webkit-scrollbar{display:none}
+.pcard{flex:none;width:168px;min-height:196px;scroll-snap-align:start;scroll-margin-left:16px;background:var(--inv-bg);color:var(--inv-text);border-radius:var(--r-l);padding:14px;text-align:left;display:flex;flex-direction:column;gap:4px}
+.pc-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:auto;padding-bottom:18px}
+.pc-top i{width:48px;height:48px;border-radius:16px;background:var(--vu-lime);color:#111;display:flex;align-items:center;justify-content:center}
+.pc-top i svg{width:26px;height:26px}
+.pc-st{font:600 12px/16px var(--vu-font);height:26px;min-width:26px;padding:0 10px;border-radius:var(--pill);background:rgba(127,127,127,.28);display:inline-flex;align-items:center;justify-content:center}
+.pc-st svg{width:14px;height:14px}
+.pcard b{font:800 20px/22px var(--vu-font);letter-spacing:-.02em}
+.pcard .pc-s{font:500 14px/18px var(--vu-font);opacity:.8}
+.pcard .pc-k{font:500 12px/16px var(--vu-font);opacity:.55;margin-top:6px}
+.pcard.done{background:var(--vu-lime);color:#111}
+.pcard.done .pc-top i{background:#111;color:var(--vu-lime)}
+.pcard.done .pc-st{background:#111;color:var(--vu-lime)}
+.pic.lime{background:var(--vu-lime);color:#111}
+.dayline{position:relative;display:flex;flex-direction:column;gap:8px}
+.dl{display:flex;gap:12px;align-items:flex-start;background:var(--surface);border-radius:var(--r-m);padding:12px 14px}
+.dlt{flex:none;width:56px;font:700 12px/20px var(--vu-font);text-transform:uppercase;letter-spacing:.04em;color:var(--text-2)}
+
+/* ---------- проба: смена ---------- */
+.pbig{width:88px;height:88px;border-radius:28px;background:var(--vu-lime);color:#111;display:flex;align-items:center;justify-content:center;margin-top:16px}
+.nv .pbig{animation:pop 560ms var(--ease) both}
+.pbig svg{width:48px;height:48px}
+.mprev{background:#1C1C1C;border-radius:var(--r-m);padding:14px}
+.mprev .meters{margin-top:10px}
+.pdots{display:flex;gap:6px}
+.pdots i{flex:1;height:6px;border-radius:var(--pill);background:var(--surface-2);transition:background var(--dur)}
+.pdots i.done{background:var(--text)}
+.pdots i.now{background:var(--vu-lime);box-shadow:inset 0 0 0 1px rgba(17,17,17,.2)}
+.meters{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.meter{background:var(--surface);border-radius:var(--r-s);padding:8px 10px;transition:background var(--dur)}
+.carbon .meter{background:#262626}
+.lime .card .meter{background:rgba(17,17,17,.06)}
+.mn{display:flex;justify-content:space-between;gap:4px;font:600 12px/16px var(--vu-font);color:var(--text-2);white-space:nowrap}
+.mn b{color:var(--text);animation:pop 420ms var(--ease) both}
+.meter.up{background:var(--vu-lime);color:#111}.meter.up .mn,.meter.up .mn b{color:#111}
+.meter.dn{box-shadow:inset 0 0 0 2px var(--text)}
+.mbar{display:flex;gap:3px;margin-top:6px}
+.mbar i{flex:1;height:6px;border-radius:var(--pill);background:var(--surface-2);transition:background var(--slow) var(--ease)}
+.carbon .mbar i{background:#3a3a3a}
+.mbar i.on{background:var(--text)}
+.meter.up .mbar i{background:rgba(17,17,17,.18)}.meter.up .mbar i.on{background:#111}
+.lime .card .mbar i{background:rgba(17,17,17,.15)}.lime .card .mbar i.on{background:#111}
+.qtitle.sm{font-size:22px;line-height:27px;margin:8px 0 14px}
+.hint{display:flex;align-items:center;gap:6px;font:600 13px/16px var(--vu-font);color:var(--text-2);margin:-4px 0 12px}
+.hint svg{width:14px;height:14px}
+.pres{padding:16px}
+.spot{display:flex;flex-direction:column;gap:6px}
+.sline{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:var(--surface);border-radius:var(--r-s);padding:10px 12px;min-height:48px;font:500 15px/20px var(--vu-font);transition:background var(--fast),transform var(--fast),opacity var(--dur)}
+.sline:active{transform:scale(.985)}
+.spot.mono .sline{font:500 13px/18px ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:#111;color:#F5F5F2;border-radius:8px;min-height:44px}
+[data-theme="dark"] .spot.mono .sline{background:#1C1C1C}
+.spot.mono .lt{white-space:pre-wrap;word-break:break-word}
+.ln{flex:none;width:24px;height:24px;border-radius:8px;background:rgba(127,127,127,.22);display:flex;align-items:center;justify-content:center;font:700 12px/1 var(--vu-font)}
+.ln svg{width:14px;height:14px}
+.sline.right,.spot.mono .sline.right{background:var(--vu-lime);color:#111;animation:tabpop 360ms var(--ease)}
+.sline.right .ln{background:#111;color:var(--vu-lime)}
+.sline.wrong{box-shadow:inset 0 0 0 2px var(--text);animation:shake 320ms var(--ease)}
+.spot.mono .sline.wrong{box-shadow:inset 0 0 0 2px #fff}
+.sline.dim{opacity:.4}
+@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.split{display:flex;flex-direction:column;gap:8px}
+.split .left{margin:0 0 4px;font:500 15px/20px var(--vu-font);color:var(--text-2)}
+.split .left b{font:800 22px/24px var(--vu-font);color:var(--text);margin:0 2px}
+.split .left.zero b{background:var(--vu-lime);color:#111;border-radius:8px;padding:0 6px}
+.srow{background:var(--surface);border-radius:var(--r-m);padding:12px 14px}
+.srow.top{background:var(--vu-lime);color:#111}
+.pm{width:40px;height:40px;border-radius:50%;background:var(--bg);font:700 22px/1 var(--vu-font);display:flex;align-items:center;justify-content:center;flex:none;transition:transform var(--fast)}
+.pm:active{transform:scale(.88)}
+.pm[disabled]{opacity:.3}
+.sv{min-width:26px;text-align:center;font:800 20px/24px var(--vu-font)}
+.sbar{display:block;height:6px;border-radius:var(--pill);background:var(--surface-2);margin-top:10px;overflow:hidden}
+.sbar i{display:block;height:100%;background:var(--text);border-radius:var(--pill);transition:width var(--dur) var(--ease)}
+.srow.top .sbar{background:rgba(17,17,17,.15)}.srow.top .sbar i{background:#111}
+.order{display:flex;flex-direction:column;gap:6px}
+.oitem{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--surface);border-radius:var(--r-m);padding:12px 14px;min-height:56px;font:500 16px/21px var(--vu-font);transition:background var(--fast),transform var(--fast)}
+.oitem:active{transform:scale(.985)}
+.oitem .on{flex:none;width:30px;height:30px;border-radius:50%;border:2px dashed var(--text-2);display:flex;align-items:center;justify-content:center;font:800 15px/1 var(--vu-font)}
+.oitem.on{background:var(--surface-2)}
+.oitem.on .on{border:0;background:var(--text);color:var(--bg)}
+.oitem.right{background:var(--vu-lime);color:#111}.oitem.right .on{border:0;background:#111;color:var(--vu-lime)}
+.oitem.wrong .on{border:2px solid var(--text)}
+.oitem .cap{flex:none}
+
+/* ---------- вузы ---------- */
+.search{display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-radius:var(--pill);background:var(--surface)}
+.search svg{width:20px;height:20px;color:var(--text-2)}
+.search input{flex:1;min-width:0;border:0;outline:0;background:none;font:500 16px/20px var(--vu-font);-webkit-appearance:none}
+.search input::placeholder{color:var(--text-2)}
+.uni{transition:transform var(--fast) var(--ease)}
+.fav{transition:transform var(--fast) var(--ease),background var(--fast)}
+.fav:active,.umfav:active{transform:scale(.85)}
+.fav.on svg{fill:currentColor;animation:tabpop 360ms var(--ease)}
+.chance.pop{transform-origin:0 50%}
+.nv .v7 .dots i.on{animation:barin 500ms var(--ease) both;transform-origin:0 50%}
+.v7 .dots i:nth-child(2){animation-delay:60ms}.v7 .dots i:nth-child(3){animation-delay:120ms}.v7 .dots i:nth-child(4){animation-delay:180ms}.v7 .dots i:nth-child(5){animation-delay:240ms}
+
+/* Telegram: шапки нет — даём воздух сверху и учитываем безопасные зоны */
+.tgapp .scroll>.pad,.tgapp .scroll>.qwrap,.tgapp .scroll>.result,.tgapp .scroll>.stagehead,.tgapp .scroll>.intro{padding-top:16px}
+@media (prefers-reduced-motion:reduce){.av-eyes,.av-fig,.nstar,.stagestar,.bigstar{animation:none!important}}
+
+.tower.mini .ground{width:100%}
+.cc span{overflow-wrap:anywhere;-webkit-hyphens:auto;hyphens:auto;max-width:100%}
+.cc.big{width:92px;height:116px;flex:none}

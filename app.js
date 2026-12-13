@@ -10,6 +10,11 @@ const APP = document.getElementById('app');
 const TG = window.Telegram && window.Telegram.WebApp;
 const IN_TG = !!(TG && TG.initData);
 const KEY = 'vibeu-proto-v2';
+const BOT_URL = 'https://t.me/vibeu_bot';
+/* имя берём из Telegram только для приветствия на экране: никуда не отправляем и не сохраняем */
+const TG_NAME = (() => { try { return IN_TG && TG.initDataUnsafe && TG.initDataUnsafe.user ? String(TG.initDataUnsafe.user.first_name || '').slice(0, 20) : ''; } catch (e) { return ''; } })();
+/* слой эффектов: тосты, конфетти, коины, экран уровня — живёт вне перерисовки экрана */
+const FX = document.createElement('div'); FX.className = 'fx'; APP.parentNode.appendChild(FX);
 
 /* ---------------- справочники ---------------- */
 const SUBJECTS = [
@@ -81,6 +86,7 @@ const P = {
   path: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/>',
   chev: '<path d="m9 5 7 7-7 7"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   back: '<path d="M15 5 8 12l7 7"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
@@ -124,48 +130,86 @@ const starIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="curren
 const coinSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#D4FF00" stroke="#111" stroke-width="1.5"/><g stroke="#111" stroke-width="2.4" stroke-linecap="round"><path d="M12 6.5v11M7.2 9.2l9.6 5.6M7.2 14.8l9.6-5.6"/></g></svg>';
 const coin = (n) => `<span class="coinv"><span class="coin">${coinSvg}</span>${n}</span>`;
 
-/* ---------------- аватар (слои: bg, body, outfit, head, hair, item, level) ---------------- */
-const HAIR = {
-  aktivist: '<path d="M76 114 84 74l16 16 10-30 18 24 16-28 12 30 16-12 6 40q-50-22-102 0z" fill="#111"/>',
-  starter: '<path d="M77 112q2-50 51-50t51 50z" fill="#111"/><rect x="164" y="100" width="52" height="13" rx="6.5" fill="#111"/>',
-  akadem: '<path d="M78 118q-3-54 50-54t50 54q-18-30-56-32-26 6-44 32z" fill="#111"/><g fill="none" stroke="#111" stroke-width="5"><circle cx="109" cy="120" r="14"/><circle cx="147" cy="120" r="14"/><path d="M123 120h10"/></g>',
-  creator: '<ellipse cx="122" cy="78" rx="58" ry="20" transform="rotate(-10 122 78)" fill="#111"/><circle cx="124" cy="56" r="8" fill="#111"/>',
-  sport: '<path d="M82 98q6-36 46-36t46 36q-46-16-92 0z" fill="#111"/><path d="M79 100q49-20 98 0v14q-49-20-98 0z" fill="#D4FF00" stroke="#111" stroke-width="5" stroke-linejoin="round"/>',
-  global: '<path d="M72 124q0-62 56-62t56 62" fill="none" stroke="#111" stroke-width="11" stroke-linecap="round"/><rect x="60" y="112" width="22" height="34" rx="11" fill="#111"/><rect x="174" y="112" width="22" height="34" rx="11" fill="#111"/>',
-  chill: '<g fill="#111"><circle cx="92" cy="86" r="20"/><circle cx="114" cy="70" r="22"/><circle cx="142" cy="70" r="22"/><circle cx="165" cy="86" r="20"/><circle cx="80" cy="106" r="12"/><circle cx="177" cy="106" r="12"/></g>'
+/* ---------------- аватар (слои: bg, body, outfit, head, hair, item, level) ----------------
+   Образ = архетип (причёска, лицо, одежда) + сфера (предмет) + уровень (узор, звезда, рамка).
+   Только палитра бренда: лайм, чёрный, белый, серые. Плоско, без градиентов. */
+const AV_HAIR = {
+  aktivist: '<path d="M78 110 83 70l17 15 9-31 19 23 16-27 12 29 17-14 5 45q-49-24-98 0z" fill="#111"/>',
+  starter: '<path d="M79 106q0-48 49-48t49 48z" fill="#111"/><rect x="150" y="93" width="64" height="14" rx="7" fill="#111"/><circle cx="128" cy="57" r="5" fill="#111"/><path d="M97 93q31-11 62 0" fill="none" stroke="#D4FF00" stroke-width="5" stroke-linecap="round"/>',
+  akadem: '<path d="M78 114q-4-56 50-56t50 56q-12-28-46-32-36 6-54 32z" fill="#111"/><g fill="none" stroke="#111" stroke-width="5" stroke-linecap="round"><circle cx="110" cy="118" r="15"/><circle cx="146" cy="118" r="15"/><path d="M125 118h6M95 115l-15-4M161 115l15-4"/></g>',
+  creator: '<path d="M82 106q8-32 46-36 38 2 46 36-20-20-46-22-28 4-46 22z" fill="#111"/><ellipse cx="124" cy="72" rx="60" ry="21" transform="rotate(-9 124 72)" fill="#111"/><circle cx="131" cy="47" r="7" fill="#111"/>',
+  sport: '<path d="M80 102q4-44 48-44t48 44q-48-18-96 0z" fill="#111"/><path d="M79 99q49-20 98 0v15q-49-20-98 0z" fill="#D4FF00" stroke="#111" stroke-width="5" stroke-linejoin="round"/>',
+  global: '<path d="M82 106q4-42 46-42t46 42q-46-16-92 0z" fill="#111"/><path d="M71 124q0-68 57-68t57 68" fill="none" stroke="#111" stroke-width="10" stroke-linecap="round"/><rect x="59" y="108" width="24" height="38" rx="12" fill="#111"/><rect x="173" y="108" width="24" height="38" rx="12" fill="#111"/><rect x="68" y="118" width="6" height="18" rx="3" fill="#D4FF00"/><rect x="182" y="118" width="6" height="18" rx="3" fill="#D4FF00"/>',
+  chill: '<g fill="#111"><circle cx="91" cy="86" r="20"/><circle cx="113" cy="69" r="22"/><circle cx="143" cy="69" r="22"/><circle cx="166" cy="86" r="20"/><circle cx="79" cy="106" r="12"/><circle cx="178" cy="106" r="12"/></g>'
 };
+const avLine = (d, sw = 5.5, c = '#111') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const AV_DOTS = '<circle cx="110" cy="118" r="5.5"/><circle cx="146" cy="118" r="5.5"/>';
+/* лицо: [глаза, брови и рот] — у каждого архетипа своя эмоция */
+const AV_FACE = {
+  aktivist: [AV_DOTS, avLine('M101 103q9-7 18 0M137 103q9-7 18 0', 5) + '<path d="M111 136h34q-2 17-17 17t-17-17z" fill="#111"/>'],
+  starter: [AV_DOTS, avLine('M101 104h17M138 102l17-6', 5) + avLine('M113 141q15 8 30-5')],
+  akadem: [AV_DOTS, avLine('M117 142q11 6 22 0')],
+  creator: ['<circle cx="110" cy="118" r="5.5"/>' + avLine('M139 119q7-7 14 0', 5), avLine('M112 138q16 13 32 0')],
+  sport: [AV_DOTS, avLine('M101 102l17 5M155 102l-17 5', 5) + avLine('M114 140q14 7 28 0')],
+  global: [AV_DOTS, avLine('M101 104q9-5 18 0M137 104q9-5 18 0', 5) + avLine('M109 136q19 17 38 0')],
+  chill: [avLine('M103 118q7 6 14 0M139 118q7 6 14 0', 5), avLine('M114 139q14 9 28 0')]
+};
+function avOutfit(arch, fill) {
+  const w = (d, sw = 6, c = '#fff') => avLine(d, sw, c);
+  switch (arch) {
+    case 'aktivist': return w('M100 186q28 22 56 0') + w('M118 205v19M138 205v19', 5);
+    case 'starter': return w('M104 184l24 24 24-24', 6, fill) + w('M128 211v45', 4);
+    case 'akadem': return '<path d="M103 182l25 22-17 13zM153 182l-25 22 17 13z" fill="#fff" stroke="#111" stroke-width="4" stroke-linejoin="round"/>';
+    case 'creator': return w('M104 184q24 14 48 0', 8) + w('M68 219h120M56 241h144', 6);
+    case 'sport': return w('M105 183l23 21 23-21', 8, fill) + w('M66 216l14-20M190 216l-14-20', 7);
+    case 'global': return w('M92 190v66M164 190v66', 12, '#9A9A94') + w('M107 184q21 14 42 0', 5);
+    default: return w('M100 186q28 22 56 0') + w('M118 205v17M138 205v17', 5) + w('M96 256q2-21 32-21t32 21', 5);
+  }
+}
 function avatar(arch, sphere, bg, lvl) {
   const fill = bg === 'white' ? '#FFFFFF' : '#D4FF00';
-  const item = P[sphere] ? `<g id="item"><circle cx="196" cy="196" r="40" fill="#FFFFFF" stroke="#111" stroke-width="6"/><g transform="translate(172 172) scale(2)" fill="none" stroke="#111" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${P[sphere]}</g></g>` : '';
-  const badge = lvl >= 3 ? `<g transform="translate(76 196) scale(1.4)" fill="none" stroke="#D4FF00" stroke-width="3" stroke-linecap="round">${P.star}</g>` : '';
-  const halo = lvl >= 5 ? '<ellipse cx="128" cy="50" rx="40" ry="9" fill="none" stroke="#111" stroke-width="6"/>' : '';
+  const a = AV_FACE[arch] ? arch : 'chill';
+  const f = AV_FACE[a];
+  const stars = lvl >= 2 ? `<g fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" opacity=".16"><g transform="translate(26 84) scale(1.1)">${P.star}</g><g transform="translate(204 44) scale(1.3)">${P.star}</g></g>` : '';
+  const frame = lvl >= 4 ? '<rect x="9" y="9" width="238" height="238" rx="48" fill="none" stroke="#111" stroke-width="6"/>' : '';
+  const pin = lvl >= 3 ? `<g transform="translate(64 208) scale(1.25)" fill="none" stroke="#D4FF00" stroke-width="3.4" stroke-linecap="round">${P.star}</g>` : '';
+  const item = P[sphere] ? `<g id="item"><circle cx="198" cy="198" r="38" fill="#FFFFFF" stroke="#111" stroke-width="6"/><g transform="translate(174 174) scale(2)" fill="none" stroke="#111" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${P[sphere]}</g></g>` : '';
   const lv = lvl > 1 ? `<g id="level" transform="translate(22 22)"><circle cx="20" cy="20" r="20" fill="#111"/><text x="20" y="27" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="20" fill="#D4FF00">${lvl}</text></g>` : '';
-  return `<svg viewBox="0 0 256 256" role="img" aria-label="Аватар"><g id="bg"><rect width="256" height="256" rx="56" fill="${fill}"/></g>
-  <g id="body"><path d="M52 256c0-58 34-86 76-86s76 28 76 86z" fill="#111"/></g>
-  <g id="outfit"><path d="M108 172l20 22 20-22" fill="none" stroke="${fill}" stroke-width="6" stroke-linejoin="round"/>${badge}</g>
-  <g id="head"><circle cx="128" cy="120" r="50" fill="#fff" stroke="#111" stroke-width="6"/><circle cx="110" cy="120" r="5.5" fill="#111"/><circle cx="146" cy="120" r="5.5" fill="#111"/><path d="M113 140q15 11 30 0" fill="none" stroke="#111" stroke-width="6" stroke-linecap="round"/></g>
-  <g id="hair">${HAIR[arch] || HAIR.chill}${halo}</g>${item}${lv}</svg>`;
+  return `<svg viewBox="0 0 256 256" role="img" aria-label="Аватар"><g id="bg"><rect width="256" height="256" rx="56" fill="${fill}"/>${stars}${frame}</g>
+  <g class="av-fig"><g id="body"><path d="M44 256c0-50 36-76 84-76s84 26 84 76z" fill="#111"/><path d="M112 150v28q16 10 32 0v-28z" fill="#fff" stroke="#111" stroke-width="6" stroke-linejoin="round"/></g>
+  <g id="outfit">${avOutfit(a, fill)}${pin}</g>
+  <g id="head"><circle cx="80" cy="120" r="9" fill="#fff" stroke="#111" stroke-width="6"/><circle cx="176" cy="120" r="9" fill="#fff" stroke="#111" stroke-width="6"/><rect x="80" y="62" width="96" height="104" rx="46" fill="#fff" stroke="#111" stroke-width="6"/>
+    <circle cx="98" cy="136" r="7" fill="#E6E6E1"/><circle cx="158" cy="136" r="7" fill="#E6E6E1"/><g class="av-eyes" fill="#111">${f[0]}</g>${f[1]}</g>
+  <g id="hair">${AV_HAIR[a]}</g></g>${item}${lv}</svg>`;
 }
 
 /* ---------------- состояние ---------------- */
 function fresh() {
   return {
-    v: 2, theme: null, route: { name: 'bot', p: {} }, back: [], onboarded: false, startedAt: null,
+    v: 3, theme: null, route: { name: 'bot', p: {} }, back: [], onboarded: false, startedAt: null,
     profile: { grade: null, city: null, subjects: [], money: null, ent: null },
     vibe: { i: 0, a: [], ord: [] }, swipe: { i: 0, likes: [], dislikes: [] }, interests: { i: 0, a: [] },
+    snap: {}, paid: {},
     probes: {}, probeRun: null, probeDay: {}, pod: {}, road: {}, custom: [], favs: [], follow: [], umatch: { likes: [], skips: [], done: false }, seen: {},
     xp: 0, coins: 0, floors: 0, careerDir: null, gameDay: {}, gameBest: 0,
     quests: {}, qrun: null, badges: {}, days: {}, prizes: {}, compared: false, rankBefore: null,
-    pro: false, proPlan: null, notify: null, daily: {}, chat: [], dirFilter: null, uniTab: 'for', uniCity: null,
+    pro: false, proPlan: null, notify: null, daily: {}, chat: [], dirFilter: null, uniTab: 'for', uniCity: null, uniQ: '',
     feedF: 'my', questF: 'all', roadGrade: null, payPick: 'sub'
   };
 }
 let S;
 try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); } catch (e) { S = fresh(); }
+/* миграция старых сохранений: всё, что уже сделано, считаем оплаченным — награда выдаётся один раз */
+if (!S.paid || typeof S.paid !== 'object') S.paid = {};
+if (!S.snap || typeof S.snap !== 'object') S.snap = {};
+if (S.v !== 3) { Object.keys(S.road || {}).forEach((id) => { S.paid['road:' + id] = 1; }); if (S.onboarded) S.paid.start = 1; S.probeRun = null; S.v = 3; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
 /* ---------------- утилиты ---------------- */
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* служебные пометки авторов «[проверить …]» школьнику не показываем */
+const clean = (s) => String(s == null ? '' : s).replace(/\s*\[проверить[^\]]*\]/gi, '').replace(/\s+([.,;:!?])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+const escc = (s) => esc(clean(s));
 const arr = (x) => Array.isArray(x) ? x : [];
 const T = D.tests || {};
 const VQ = arr(T.vibe && T.vibe.questions);
@@ -188,40 +232,85 @@ const today = () => localDay();
 const dayIdx = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
 const cap1 = (s) => s ? s[0].toUpperCase() + s.slice(1) : '';
 const low1 = (s) => s ? s[0].toLowerCase() + s.slice(1) : '';
+const plural = (n, a, b, c) => { const m = Math.abs(n) % 100, k = m % 10; return m > 10 && m < 20 ? c : k === 1 ? a : k > 1 && k < 5 ? b : c; };
 function fmtDate(iso) { if (!iso) return ''; const m = String(iso).match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]}` : String(iso); }
 function host(url) { try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return url; } }
 function haptic(k) {
   try {
-    if (IN_TG) { const h = TG.HapticFeedback; k === 'ok' ? h.notificationOccurred('success') : k === 'tap' ? h.impactOccurred('light') : h.selectionChanged(); }
+    if (IN_TG) { const h = TG.HapticFeedback; k === 'ok' ? h.notificationOccurred('success') : k === 'bad' ? h.notificationOccurred('warning') : k === 'tap' ? h.impactOccurred('light') : h.selectionChanged(); }
     else if (navigator.vibrate) navigator.vibrate(k === 'ok' ? [12, 40, 12] : 8);
   } catch (e) {}
 }
-let toastTimer;
+/* тосты идут очередью: награда, значок и уровень не затирают друг друга */
+const toastQ = []; let toastOn = false;
 function toast(text, icon = 'check') {
-  const old = APP.querySelector('.toast'); if (old) old.remove();
+  if (toastQ.some((t) => t[0] === text)) return;
+  toastQ.push([text, icon]); if (!toastOn) nextToast();
+}
+function nextToast() {
+  const t = toastQ.shift(); if (!t) { toastOn = false; return; }
+  toastOn = true;
   const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status');
-  el.innerHTML = (icon === 'coin' ? `<span class="coin">${coinSvg}</span>` : ic(icon)) + `<span>${esc(text)}</span>`; APP.appendChild(el);
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.remove(), 2600);
+  el.innerHTML = (t[1] === 'coin' ? `<span class="coin">${coinSvg}</span>` : ic(t[1])) + `<span>${esc(t[0])}</span>`; FX.appendChild(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); nextToast(); }, 200); }, toastQ.length ? 1500 : 2500);
 }
 function confetti() {
   const box = document.createElement('div'); box.className = 'confetti';
-  for (let k = 0; k < 18; k++) {
-    const i = document.createElement('i'); const a = Math.random() * Math.PI * 2; const r = 120 + Math.random() * 160;
-    i.style.left = '50%'; i.style.top = '38%'; i.style.setProperty('--x', Math.cos(a) * r + 'px'); i.style.setProperty('--y', Math.sin(a) * r + 'px');
-    i.style.animationDelay = (Math.random() * 120) + 'ms'; i.innerHTML = starSvg(3.5);
+  for (let k = 0; k < 22; k++) {
+    const i = document.createElement('i'); const a = Math.random() * Math.PI * 2; const r = 110 + Math.random() * 190;
+    i.style.left = '50%'; i.style.top = '38%'; i.style.setProperty('--x', Math.cos(a) * r + 'px'); i.style.setProperty('--y', Math.sin(a) * r + 60 + 'px');
+    i.style.setProperty('--s', (0.6 + Math.random() * 0.8).toFixed(2));
+    i.style.animationDelay = (Math.random() * 140) + 'ms'; i.className = k % 3 === 0 ? 'k' : ''; i.innerHTML = k % 4 === 1 ? '<b></b>' : starSvg(3.5);
     box.appendChild(i);
   }
-  APP.appendChild(box); setTimeout(() => box.remove(), 1400);
+  FX.appendChild(box); setTimeout(() => box.remove(), 1500);
+}
+/* коины летят к счётчику, если он есть на экране */
+function flyCoins(n) {
+  const dev = FX.getBoundingClientRect(); const target = APP.querySelector('[data-cnt="coins"]');
+  const tr = target ? target.getBoundingClientRect() : null;
+  const tx = tr ? tr.left + tr.width / 2 - dev.left : dev.width - 60, ty = tr ? tr.top + tr.height / 2 - dev.top : 40;
+  const cnt = Math.max(3, Math.min(8, Math.round((n || 10) / 8)));
+  for (let k = 0; k < cnt; k++) {
+    const c = document.createElement('span'); c.className = 'flycoin'; c.innerHTML = coinSvg;
+    const sx = dev.width / 2 + (Math.random() - 0.5) * 90, sy = dev.height * 0.56 + (Math.random() - 0.5) * 50;
+    c.style.left = sx + 'px'; c.style.top = sy + 'px'; c.style.setProperty('--tx', (tx - sx) + 'px'); c.style.setProperty('--ty', (ty - sy) + 'px'); c.style.animationDelay = k * 55 + 'ms';
+    FX.appendChild(c); setTimeout(() => c.remove(), 1000 + k * 55);
+  }
+  if (target) setTimeout(() => { target.classList.remove('bump'); void target.offsetWidth; target.classList.add('bump'); }, 620);
+}
+/* счётчики плавно докручиваются до нового значения */
+const shown = {};
+function runCounters() {
+  APP.querySelectorAll('[data-cnt]').forEach((el) => {
+    const k = el.dataset.cnt, to = Number(el.dataset.to) || 0, from = shown[k] == null ? to : shown[k];
+    shown[k] = to; const out = el.querySelector('.cntv') || el;
+    if (from === to) { out.textContent = to; return; }
+    const t0 = performance.now(), dur = 700;
+    const tick = (t) => { if (!document.body.contains(out)) return; const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3); out.textContent = Math.round(from + (to - from) * e); if (p < 1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
 }
 function copy(text) { try { navigator.clipboard.writeText(text); } catch (e) {} }
+function shareLink(text) {
+  if (IN_TG) { try { TG.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(BOT_URL) + '&text=' + encodeURIComponent(text)); return true; } catch (e) {} }
+  copy(text + ' ' + BOT_URL); return false;
+}
 const shuffle = (a) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 const code4 = () => 'VIBE-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+
+/* ответы тестов: пока идёт перепрохождение, профиль считается по последнему завершённому набору */
+const vibeDone = (v) => !!v && arr(v.a).filter((x) => x != null).length >= VQ.length && VQ.length > 0;
+const vibeA = () => (vibeDone(S.vibe) || !S.snap.vibe) ? S.vibe.a : S.snap.vibe;
+const swipeS = () => (S.swipe.i >= SW.length || !S.snap.swipe) ? S.swipe : S.snap.swipe;
+const intFull = (a) => IQ.length > 0 && arr(a).filter((x) => x != null).length >= IQ.length;
+const intA = () => (intFull(S.interests.a) || !S.snap.int) ? S.interests.a : S.snap.int;
 
 /* ---------------- расчёт профиля ---------------- */
 const ARCH_N = {}; VQ.forEach((q) => q.options.forEach((o) => { ARCH_N[o.archetype] = (ARCH_N[o.archetype] || 0) + 1; }));
 function archScores() {
   /* делим на число появлений архетипа в тесте (8 или 9), чтобы никто не выигрывал за счёт частоты */
-  const c = {}; S.vibe.a.forEach((ai, qi) => { const q = VQ[qi]; if (ai == null || !q || !q.options[ai]) return; const a = q.options[ai].archetype; c[a] = (c[a] || 0) + 1; });
+  const c = {}; vibeA().forEach((ai, qi) => { const q = VQ[qi]; if (ai == null || !q || !q.options[ai]) return; const a = q.options[ai].archetype; c[a] = (c[a] || 0) + 1; });
   return Object.entries(c).map(([k, v]) => [k, v / (ARCH_N[k] || 1)]).sort((x, y) => y[1] - x[1]);
 }
 const myArch = () => { const s = archScores(); return byId(ARCH, s[0] ? s[0][0] : null) || ARCH[0] || { id: 'chill', name: '—', strengths: [], directions: {}, vibe: {} }; };
@@ -229,16 +318,17 @@ const secondArch = () => { const s = archScores(); return s[1] ? byId(ARCH, s[1]
 const archTie = () => { const s = archScores(); return s[1] && Math.abs(s[0][1] - s[1][1]) < 0.001; };
 function riasec() {
   const r = { R: 0, I: 0, A: 0, S: 0, E: 0, C: 0 }, n = { R: 0, I: 0, A: 0, S: 0, E: 0, C: 0 };
-  S.interests.a.forEach((v, i) => { const q = IQ[i]; if (!q || v == null) return; r[q.type] += v; n[q.type] += 2; });
+  intA().forEach((v, i) => { const q = IQ[i]; if (!q || v == null) return; r[q.type] += v; n[q.type] += 2; });
   Object.keys(r).forEach((k) => { r[k] = n[k] ? r[k] / n[k] : 0; });
   return r;
 }
-const interestsDone = () => IQ.length > 0 && S.interests.a.filter((x) => x != null).length >= IQ.length;
+const interestsDone = () => intFull(intA());
 function dirRank() {
   const sc = {}; DIRS.forEach((d) => { sc[d.id] = 0; });
   const a = myArch(); if (a && a.directions) Object.entries(a.directions).forEach(([k, v]) => { if (k in sc) sc[k] += v * 2; });
-  S.swipe.likes.forEach((id) => { const c = byId(SW, id); c && arr(c.directions).forEach((k) => { if (k in sc) sc[k] += 1; }); });
-  S.swipe.dislikes.forEach((id) => { const c = byId(SW, id); c && arr(c.directions).forEach((k) => { if (k in sc) sc[k] -= 0.4; }); });
+  const sw = swipeS();
+  sw.likes.forEach((id) => { const c = byId(SW, id); c && arr(c.directions).forEach((k) => { if (k in sc) sc[k] += 1; }); });
+  sw.dislikes.forEach((id) => { const c = byId(SW, id); c && arr(c.directions).forEach((k) => { if (k in sc) sc[k] -= 0.4; }); });
   S.profile.subjects.forEach((sid) => { const s = byId(SUBJECTS, sid); s && s.d.forEach((k) => { if (k in sc) sc[k] += 0.5; }); });
   if (interestsDone()) {
     const r = riasec();
@@ -248,7 +338,7 @@ function dirRank() {
   return DIRS.map((d) => ({ d, s: sc[d.id] })).sort((x, y) => y.s - x.s).map((x) => x.d);
 }
 function accLevel() {
-  if (!S.swipe.likes.length && !S.swipe.dislikes.length) return 1;
+  const sw = swipeS(); if (!sw.likes.length && !sw.dislikes.length) return 1;
   if (!interestsDone()) return 1;
   return Object.keys(S.probes).length >= 2 ? 3 : 2;
 }
@@ -256,14 +346,30 @@ const level = () => 1 + Math.floor(S.xp / 100);
 const levelName = () => LEVELS[Math.min(level() - 1, LEVELS.length - 1)];
 const sphere = () => { const r = dirRank(); return r[0] ? r[0].id : 'it'; };
 const myAva = (bg) => avatar(myArch().id, sphere(), bg, level());
-function lvlUp(before) { if (level() > before) setTimeout(() => { confetti(); toast(`Уровень ${level()} — ${levelName()}! Аватар прокачался`, 'star'); }, 1500); }
+/* что открывает уровень: этажи башни и детали аватара */
+const LVL_PERK = { 2: 'Узор на фоне аватара', 3: 'Звезда на одежде аватара', 4: 'Рамка аватара', 5: 'Последний этаж башни' };
+function lvlUp(before) {
+  const now = level(); if (now <= before) return;
+  setTimeout(() => {
+    const floors = FLOOR_LEVEL.map((l, i) => l > before && l <= now ? i + 1 : 0).filter(Boolean);
+    const perks = []; for (let l = before + 1; l <= now; l++) if (LVL_PERK[l]) perks.push(LVL_PERK[l]);
+    if (floors.length) perks.push(`Этаж${floors.length > 1 ? 'и' : ''} башни: ${floors.join(', ')}`);
+    const el = document.createElement('div'); el.className = 'lvlup';
+    el.innerHTML = `<div class="lvlcard"><p class="cap">Новый уровень</p><div class="ava-xl pop">${myAva('lime')}</div><p class="display mt12">${now}</p><p class="h3">${esc(levelName())}</p>
+      ${perks.length ? `<ul class="lvlperks">${perks.map((x) => `<li>${ic('check', 3)}<span>${esc(x)}</span></li>`).join('')}</ul>` : ''}<button class="mainbtn mt16" data-a="lvlok">Дальше</button></div>`;
+    FX.querySelectorAll('.lvlup').forEach((x) => x.remove()); FX.appendChild(el); confetti(); haptic('ok');
+  }, 1200);
+}
 function reward(xp, coins, why) {
   const lv = level();
   S.xp += xp || 0; S.coins += coins || 0; markActive(); save();
-  const parts = []; if (xp) parts.push(`+${xp} опыта`); if (coins) parts.push(`+${coins} коинов`);
-  toast(parts.join(' · ') + (why ? ' · ' + why : ''), coins ? 'coin' : 'bolt');
+  const parts = []; if (xp) parts.push(`+${xp} опыта`); if (coins) parts.push(`+${coins} ${plural(coins, 'коин', 'коина', 'коинов')}`);
+  if (parts.length) toast(parts.join(' · ') + (why ? ' · ' + why : ''), coins ? 'coin' : 'bolt');
+  if (coins) setTimeout(() => flyCoins(coins), 80);
   lvlUp(lv);
 }
+/* награда за дело выдаётся один раз: повторная отметка шага или пересдача теста коины не накручивает */
+function rewardOnce(key, xp, coins, why) { if (S.paid[key]) return false; S.paid[key] = today(); reward(xp, coins, why); return true; }
 function markActive() { S.days[today()] = 1; }
 function streak() { let n = 0; const d = new Date(); if (!S.days[localDay(d)]) d.setDate(d.getDate() - 1); while (S.days[localDay(d)]) { n++; d.setDate(d.getDate() - 1); } return n; }
 
@@ -288,6 +394,7 @@ function passFor(u, dir) { const ps = u.passScores || {}; return ps[dir] || ps[O
 function chance(u, dir) {
   const ent = Number(S.profile.ent); if (!ent) return null;
   if (u.grant === false) return { w: 'нет грантов', cls: '' };
+  if (u.grant == null && !Object.keys(u.passScores || {}).length) return { w: 'уточняем', cls: '' };
   const p = passFor(u, dir); if (!p || !p.value) return { w: 'нет данных', cls: '' };
   const d = ent - p.value; return d >= 10 ? { w: 'высокий', cls: 'ok', p } : d >= 0 ? { w: 'средний', cls: 'ok', p } : { w: 'низкий', cls: '', p };
 }
@@ -325,9 +432,9 @@ function dailyQuests() {
 }
 function checkDailyBonus() {
   const d = S.daily[today()] || (S.daily[today()] = {});
-  if (!d.bonus && dailyQuests().every((q) => q.done)) { d.bonus = 1; S.coins += 30; save(); setTimeout(() => { confetti(); toast('Все квесты дня закрыты · +30 коинов', 'coin'); }, 1600); }
+  if (!d.bonus && dailyQuests().every((q) => q.done)) { d.bonus = 1; S.coins += 30; save(); setTimeout(() => { confetti(); toast('Все дела дня закрыты · +30 коинов', 'coin'); flyCoins(30); render(); }, 900); }
 }
-function dailyNews() { const d = S.daily[today()] || (S.daily[today()] = {}); if (!d.news) { d.news = 1; S.coins += 10; markActive(); save(); setTimeout(() => toast('+10 коинов · квест дня', 'coin'), 300); checkDailyBonus(); } }
+function dailyNews() { const d = S.daily[today()] || (S.daily[today()] = {}); if (!d.news) { d.news = 1; S.coins += 10; markActive(); save(); setTimeout(() => toast('+10 коинов · новости дня', 'coin'), 300); checkDailyBonus(); } }
 
 /* значки */
 const BADGES = [
@@ -348,7 +455,7 @@ function checkBadges() {
   const got = BADGES.filter((b) => !S.badges[b[0]] && b[3]());
   if (!got.length) return;
   got.forEach((b) => { S.badges[b[0]] = today(); }); save();
-  setTimeout(() => toast('Новый значок: ' + got[0][1], 'trophy'), 2900);
+  got.forEach((b) => toast('Новый значок: ' + b[1], 'trophy'));
 }
 
 /* башня карьеры */
@@ -359,7 +466,7 @@ const stageYear = (i) => i < 2 ? new Date().getFullYear() + i : gradYear() + STA
 function towerHTML(mini) {
   const c = career(), n = S.floors, out = [];
   c.st.forEach((name, i) => {
-    if (i < n) { if (mini && i < n - 4) return; out.push(`<div class="floor built"><span class="fw">${'<i></i>'.repeat(mini ? 3 : 5)}</span>${mini ? '' : `<span class="fl"><b>${i + 1}. ${esc(name)}</b><small>≈ ${stageYear(i)}</small></span><span class="fi">${ic(careerDir())}</span>`}</div>`); }
+    if (i < n) { if (mini && i < n - 4) return; out.push(`<div class="floor built ${justBuilt && i === n - 1 ? 'fresh' : ''}"><span class="fw">${'<i></i>'.repeat(mini ? 3 : 5)}</span>${mini ? '' : `<span class="fl"><b>${i + 1}. ${esc(name)}</b><small>≈ ${stageYear(i)}</small></span><span class="fi">${ic(careerDir())}</span>`}</div>`); }
     else if (i === n && !mini) {
       const ok = level() >= FLOOR_LEVEL[i], money = S.coins >= FLOOR_COST[i];
       out.push(`<div class="floor next"><span class="fl"><b>${i + 1}. ${esc(name)}</b><small>${ok ? '✓' : ic('lock')} уровень ${FLOOR_LEVEL[i]} · ${money ? '✓' : ''} ${FLOOR_COST[i]} коинов</small></span><button class="minibtn ${ok && money ? 'go' : ''}" data-a="build">${ok && money ? 'Построить' : 'Нужно ещё'}</button></div>`);
@@ -388,7 +495,7 @@ function compat(f) {
 function whyYou(p) {
   const d = byId(DIRS, p.direction) || {}; const a = myArch(); const out = [];
   out.push(`Твой вайб — ${a.name}. ${cap1(arr(a.strengths)[0] || '')} — то, что пригодится в профессии «${p.name}».`);
-  const liked = S.swipe.likes.map((id) => byId(SW, id)).filter((c) => c && arr(c.directions).includes(p.direction)).slice(0, 2);
+  const liked = swipeS().likes.map((id) => byId(SW, id)).filter((c) => c && arr(c.directions).includes(p.direction)).slice(0, 2);
   if (liked.length) out.push(`Ты сам отметил: ${liked.map((c) => '«' + c.text + '»').join(' и ')}. Это прямо про это направление.`);
   const subj = S.profile.subjects.map((id) => byId(SUBJECTS, id)).filter((s) => s && s.d.includes(p.direction)).map((s) => s.n);
   if (subj.length) out.push(`Твои любимые предметы — ${subj.join(', ')} — здесь профильные.`);
@@ -442,23 +549,27 @@ const qstate = (q) => S.quests[q.id] || {};
 const questDone = (q) => !!qstate(q).done;
 
 /* ---------------- навигация ---------------- */
-let lastKey = '';
+let lastKey = '', navDir = '';
+const rootRoute = () => S.onboarded ? { name: 'app', p: { tab: 'home' } } : { name: IN_TG ? 'intro' : 'bot', p: {} };
 function go(name, p = {}, opt = {}) {
   if (!opt.replace) S.back.push(S.route);
   if (S.back.length > 40) S.back.shift();
-  S.route = { name, p }; save(); render();
+  S.route = { name, p }; navDir = 'fwd'; save(); render();
 }
 function goBack() {
+  if (FX.querySelector('.lvlup')) { A.lvlok(); return; }
+  if (APP.querySelector('.scrim')) { closeSheet(); return; }
   const r = SCREENS[S.route.name] && SCREENS[S.route.name].back;
   if (r && r() === true) return;
-  S.route = S.back.pop() || { name: S.onboarded ? 'app' : 'bot', p: {} }; save(); render();
+  S.route = S.back.pop() || rootRoute(); navDir = 'back'; save(); render();
 }
-function home(tab) { S.back = []; S.route = { name: 'app', p: { tab: tab || 'home' } }; save(); render(); }
+function home(tab) { S.back = []; S.route = { name: 'app', p: { tab: tab || 'home' } }; navDir = 'tab'; save(); render(); }
 
 /* ---------------- части интерфейса ---------------- */
 const journey = (n) => `<div class="journey" aria-label="Шаг ${n} из 4">${[1, 2, 3, 4].map((k) => `<div class="${k <= n ? 'on' : ''}"></div>`).join('')}</div>`;
 const accBars = (l) => `<span class="acc" aria-hidden="true">${[1, 2, 3].map((k) => `<i class="${k <= l ? 'on' : ''}"></i>`).join('')}</span>`;
 const prog = (i, n) => `<div class="prog"><div class="bar"><i style="width:${Math.round(i / n * 100)}%"></i></div><span class="cap">${i} / ${n}</span></div>`;
+const coinPill = (cls) => `<span class="streak coinpill ${cls || ''}" data-cnt="coins" data-to="${S.coins}"><span class="coin">${coinSvg}</span><span class="cntv">${S.coins}</span></span>`;
 const partnerTag = (sample) => `<span class="partner">Партнёр${sample ? ' · пример' : ''}</span>`;
 const photoOf = (u) => (MEDIA[u.id] && MEDIA[u.id].photo) || null;
 const logoOf = (u) => (MEDIA[u.id] && MEDIA[u.id].logo) || null;
@@ -481,7 +592,7 @@ function uniCard(m) {
     <div class="match">
       <span class="mt ${m.dirOk ? 'ok' : ''}">${ic(m.dir || 'uni')} ${esc(dir ? dir.name : 'Направление')}</span>
       <span class="mt ${m.vibe >= 0.6 ? 'ok' : ''}">Вайб: ${vibeWord(m.vibe)}</span>
-      <span class="mt ${ch ? ch.cls : ''}">${ch ? 'Грант: ' + ch.w : 'Грант: введи балл'}</span>
+      <span class="mt ${ch ? ch.cls : ''}">${ch ? 'Грант: ' + ch.w : 'Грант: введи балл'}</span>${u.dorm ? '<span class="mt">Общага</span>' : ''}
     </div></button></div>`;
 }
 const scoreBox = (hero) => `<div class="${hero ? 'hero' : 'card'}">
@@ -504,7 +615,7 @@ function roadList(list, limit) {
   if (limit) list = list.filter((t) => !S.road[t.id]).slice(0, limit);
   const firstOpen = list.findIndex((t) => !S.road[t.id]);
   return `<div class="road">${list.map((t, i) => { const done = !!S.road[t.id]; return `<div class="rs ${done ? 'done' : i === firstOpen ? 'now' : ''}"><span class="dot">${ic('check', 3)}</span>
-    <div class="rc"><div class="grow"><p class="lbl">${esc(t.title)}</p>${t.desc ? `<p class="bs mt4">${esc(t.desc)}</p>` : ''}<p class="cap mt8">${esc(t.when || '')}${t.when ? ' · ' : ''}+${t.xp || 10} опыта · +15 коинов</p></div>
+    <div class="rc"><div class="grow"><p class="lbl">${escc(t.title)}</p>${t.desc ? `<p class="bs mt4">${escc(t.desc)}</p>` : ''}<p class="cap mt8">${escc(t.when || '')}${clean(t.when) ? ' · ' : ''}${S.paid['road:' + t.id] ? (done ? 'сделано' : 'награда уже получена') : `+${t.xp || 10} опыта · +15 коинов`}</p></div>
     <button class="chk" data-a="road" data-v="${t.id}" aria-label="${done ? 'Отметить невыполненным' : 'Отметить выполненным'}"><i>${ic('check', 3)}</i></button></div></div>`; }).join('') || '<p class="empty">Здесь пока пусто.</p>'}</div>`;
 }
 function newsItem(n) {
@@ -538,7 +649,7 @@ SCREENS.bot = {
       ['day', 'Сегодня'],
       ['in', 'Проба дня открылась: «' + esc((probeOfDay() || {}).title || 'день из жизни профессии') + '». 3 минуты.', ['Пройти пробу', 'tab:home']],
       ['in', need > 0 ? `Ещё ${need} коинов — и построишь новый этаж башни «${esc(career().name)}».` : `Коинов хватает на новый этаж башни «${esc(career().name)}». Заходи строить.`, ['К башне', 'tower']],
-      ['in', 'Шаг плана на эту неделю: «' + esc((roadItems(S.profile.grade || '10')[0] || {}).title || 'первый шаг дорожной карты') + '».', ['Открыть план', 'tab:path']],
+      ['in', 'Шаг плана на эту неделю: «' + escc((roadItems(S.profile.grade || '10').find((t) => !S.road[t.id]) || {}).title || 'первый шаг дорожной карты') + '».', ['Открыть план', 'tab:path']],
       ['in', 'Уведомления можно выключить в любой момент: /settings']
     ] : [
       ['day', 'Сегодня'],
@@ -581,7 +692,7 @@ SCREENS.intro = {
         <div class="qs" aria-label="Знакомые вопросы">
           <span class="q">Кем стать?</span><span class="q">Куда поступать?</span><span class="q">Пройду на грант?</span><span class="q">А если не моё?</span>
         </div>
-        <div class="promise"><p class="display">Разберёмся<br>за 10 минут.</p><p class="what">VibeU — навигатор будущего для 9–11 классов: тесты как игра, пробы профессий, реальные вузы, квесты с призами и план по классам.</p></div>
+        <div class="promise"><p class="display">Разберёмся<br>за 10 минут.</p><p class="what">VibeU — навигатор для 9–11 классов. Узнаешь свой вайб, примеришь профессии, увидишь вузы под себя и получишь план по своему классу.</p></div>
         <div class="steps4">
           <div class="step4"><span class="num">1</span><b>Кто я</b><span>3 мин</span></div>
           <div class="step4"><span class="num">2</span><b>Кем стать</b><span>3 мин</span></div>
@@ -594,19 +705,6 @@ SCREENS.intro = {
   }
 };
 
-SCREENS.lang = {
-  render() {
-    return {
-      surface: 'lime', back: true,
-      html: `<div class="pad {E}" style="padding-top:24px"><p class="h1">На каком языке удобнее?</p><p class="body mt8">Поменять можно в любой момент.</p>
-        <div class="stack mt24">
-          <button class="opt" data-a="lang" data-v="ru"><span class="ck">${ic('check', 3)}</span>Русский</button>
-          <button class="opt" data-a="lang" data-v="kk" aria-disabled="true"><span class="ck">${ic('check', 3)}</span><span class="grow">Қазақша</span><span class="badge ink">скоро</span></button>
-        </div></div>`
-    };
-  }
-};
-
 /* Знакомство */
 SCREENS.meet = {
   render() {
@@ -615,31 +713,32 @@ SCREENS.meet = {
     return {
       back: true,
       html: `<div class="pad {E}">${journey(0)}
-        <p class="h1 mt24">Сначала познакомимся</p><p class="body mt8" style="color:var(--text-2)">30 секунд — чтобы советы были про тебя.</p>
+        <p class="h1 mt24">Сначала познакомимся</p><p class="body mt8" style="color:var(--text-2)">30 секунд — чтобы советы были про тебя, а не про «среднего школьника».</p>
         <div><p class="sec"><span class="h3">В каком ты классе?</span></p><div class="seg">${['9', '10', '11'].map((g) => `<button class="${pr.grade === g ? 'on' : ''}" data-a="grade" data-v="${g}">${g} класс</button>`).join('')}</div></div>
         <div><p class="sec"><span class="h3">Где живёшь?</span></p><div class="chips">${CITIES.map((c) => `<button class="chip ${pr.city === c ? 'on' : ''}" data-a="city" data-v="${c}">${c}</button>`).join('')}</div></div>
-        <div><p class="sec"><span class="h3">Какие предметы заходят?</span><span class="cap">до 4</span></p><div class="chips">${SUBJECTS.map((s) => `<button class="chip ${pr.subjects.includes(s.id) ? 'on' : ''}" data-a="subj" data-v="${s.id}">${s.n}</button>`).join('')}</div></div>
-        <div><p class="sec"><span class="h3">Как планируешь учиться?</span></p><div class="stack">
+        <div><p class="sec"><span class="h3">Какие предметы заходят?</span><span class="cap">до 4 · можно пропустить</span></p><div class="chips">${SUBJECTS.map((s) => `<button class="chip ${pr.subjects.includes(s.id) ? 'on' : ''}" data-a="subj" data-v="${s.id}">${s.n}</button>`).join('')}</div></div>
+        <div><p class="sec"><span class="h3">Как планируешь учиться?</span><span class="cap">можно пропустить</span></p><div class="stack">
           ${[['grant', 'Только на грант'], ['any', 'Можно и платно'], ['unknown', 'Пока не обсуждали']].map(([v, n]) => `<button class="opt ${pr.money === v ? 'on' : ''}" data-a="money" data-v="${v}"><span class="ck">${ic('check', 3)}</span>${n}</button>`).join('')}
-        </div></div></div>`,
-      main: { text: 'Дальше', a: 'meetdone', disabled: !ok }
+        </div></div>
+        <p class="note mt16">Имя, телефон и школу не спрашиваем. Ответы хранятся на твоём устройстве.</p></div>`,
+      main: { text: ok ? 'Дальше' : 'Выбери класс и город', a: 'meetdone', disabled: !ok }
     };
   }
 };
 
 /* Заставки этапов */
 const STAGES = {
-  1: { t: 'Кто я?', d: '12 жизненных ситуаций. Выбирай, как поступишь ты, — а не как «правильно».', time: '3 минуты', go: 'vibe' },
+  1: { t: 'Кто я?', d: `${VQ.length || 12} жизненных ситуаций. Выбирай, как поступишь ты, — а не как «правильно».`, time: '3 минуты', go: 'vibe' },
   2: { t: 'Кем стать?', d: `${SW.length || 16} занятий. Свайпай вправо, если хочется попробовать, влево — если не твоё.`, time: '3 минуты', go: 'swipe' },
   3: { t: 'Куда поступать?', d: 'Подберём вузы по направлению, твоему вайбу и городу. С настоящими данными и источниками.', time: '2 минуты', go: 'unires' },
   4: { t: 'Что делать сейчас?', d: 'План на ближайшее время для твоего класса. Без воды — конкретные шаги.', time: '1 минута', go: 'roadres' }
 };
 SCREENS.stage = {
   render(p) {
-    const s = STAGES[p.n];
+    const s = STAGES[p.n] || STAGES[1];
     return {
-      surface: 'lime', back: true,
-      html: `<div class="stagehead {E}">${journey(p.n)}<p class="bigN">0${p.n}</p><p class="display mt16">${s.t}</p><p class="body mt12">${s.d}</p><span class="timepill mt24">${ic('bolt')} ${s.time}</span></div>`,
+      surface: 'lime', back: true, key: 'stage' + p.n,
+      html: `<div class="stagehead {E}">${journey(p.n)}<p class="bigN">0${p.n}</p><p class="display mt16">${s.t}</p><p class="body mt12">${s.d}</p><span class="timepill mt24">${ic('bolt')} ${s.time}</span><span class="stagestar">${starSvg(2.2)}</span></div>`,
       main: { text: p.n === 1 ? 'Начать' : 'Поехали', a: 'stagego', v: s.go }
     };
   }
@@ -647,7 +746,7 @@ SCREENS.stage = {
 
 /* Вайб-тест: варианты перемешиваются один раз на прохождение */
 SCREENS.vibe = {
-  back() { if (S.vibe.i > 0) { S.vibe.i--; save(); render(); return true; } },
+  back() { if (S.vibe.i > 0) { S.vibe.i--; navDir = 'back'; save(); render(); return true; } },
   render() {
     const i = S.vibe.i, q = VQ[i]; if (!q) return SCREENS.stage.render({ n: 1 });
     const pick = S.vibe.a[i];
@@ -656,7 +755,8 @@ SCREENS.vibe = {
     return {
       back: true, key: 'vibe' + i,
       html: `<div class="qwrap {E}">${prog(i + 1, VQ.length)}<p class="qtitle">${esc(q.situation)}</p>
-        <div class="stack">${S.vibe.ord[i].map((k) => { const o = q.options[k]; return o ? `<button class="opt ${pick === k ? 'on' : ''}" data-a="vibeans" data-v="${k}"><span class="ck">${ic('check', 3)}</span>${esc(o.text)}</button>` : ''; }).join('')}</div></div>`
+        <div class="stack">${S.vibe.ord[i].map((k) => { const o = q.options[k]; return o ? `<button class="opt ${pick === k ? 'on' : ''}" data-a="vibeans" data-v="${k}"><span class="ck">${ic('check', 3)}</span>${esc(o.text)}</button>` : ''; }).join('')}</div>
+        ${i === 0 ? '<p class="note mt16">Правильных ответов нет. Не думай долго — первый отклик самый честный.</p>' : ''}</div>`
     };
   }
 };
@@ -670,10 +770,11 @@ SCREENS.vibres = {
       html: `<div class="result {E}"><p class="cap" style="color:#111">Твой вайб</p><p class="display mt4">${tie && b ? `${esc(a.name)} + ${esc(b.name)}` : 'Ты — ' + esc(a.name)}</p>
         <div class="ava-xl pop">${myAva('white')}</div>
         <p class="h3 mt16">${esc(a.tagline || '')}</p><p class="body mt8">${esc(a.description || '')}</p>
-        <div class="strengths mt16">${arr(a.strengths).map((s) => `<span>${esc(s)}</span>`).join('')}</div>
+        <p class="cap mt16" style="color:#111">Сильные стороны</p>
+        <div class="strengths mt8">${arr(a.strengths).map((s) => `<span>${esc(s)}</span>`).join('')}</div>
         ${b ? `<p class="bs mt16">${tie ? `В тебе поровну двух вайбов. Второй — <b>${esc(b.name)}</b>: ${esc(low1(b.tagline || ''))}` : `Второй вайб — <b>${esc(b.name)}</b>. В тебе есть и то и другое.`}</p>` : ''}
         <p class="note mt16">Это ориентир, а не вердикт. Профиль меняется вместе с тобой.</p></div>`,
-      main: { text: 'Дальше: кем стать?', a: 'stagego', v: 'stage2' },
+      main: S.onboarded ? { text: 'Готово', a: 'tab', v: 'path' } : { text: 'Дальше: кем стать?', a: 'stagego', v: 'stage2' },
       sub: { text: 'Поделиться в сторис', a: 'share' }
     };
   }
@@ -681,13 +782,13 @@ SCREENS.vibres = {
 
 /* Свайпы — без подписей направлений, чтобы решать по занятию, а не по ярлыку */
 SCREENS.swipe = {
-  back() { if (S.swipe.i > 0) { S.swipe.i--; const id = SW[S.swipe.i].id; S.swipe.likes = S.swipe.likes.filter((x) => x !== id); S.swipe.dislikes = S.swipe.dislikes.filter((x) => x !== id); save(); render(); return true; } },
+  back() { if (S.swipe.i > 0) { S.swipe.i--; const id = SW[S.swipe.i].id; S.swipe.likes = S.swipe.likes.filter((x) => x !== id); S.swipe.dislikes = S.swipe.dislikes.filter((x) => x !== id); save(); lastKey = ''; navDir = 'back'; render(); return true; } },
   render() {
     const i = S.swipe.i, c = SW[i], n = SW[i + 1];
     if (!c) return SCREENS.stage.render({ n: 2 });
     return {
       back: true, key: 'swipe',
-      html: `<div class="qwrap">${prog(i + 1, SW.length)}<p class="cap mt16">Хочешь попробовать?</p>
+      html: `<div class="qwrap">${prog(i + 1, SW.length)}<p class="cap mt16">Хочешь попробовать? Свайпни или нажми кнопку</p>
         <div class="deck">${n ? `<div class="sw next"><p class="swt">${esc(n.text)}</p><div></div></div>` : ''}
           <div class="sw top" id="swcard"><span class="stamp yes">Хочу</span><span class="stamp no">Не моё</span><p class="swt">${esc(c.text)}</p><div class="swd"><span>${starSvg(2.5)}</span></div></div></div>
         <div class="swbtns"><button class="no" data-a="sw" data-v="0">${ic('close')} Не моё</button><button class="yes" data-a="sw" data-v="1">${ic('heart')} Хочу</button></div></div>`
@@ -756,11 +857,11 @@ SCREENS.dirres = {
     const l = accLevel(), top = dirRank().slice(0, 5);
     return {
       back: true,
-      html: `<div class="pad {E}">${journey(2)}<p class="h1 mt24">Твои 5 направлений</p>
+      html: `<div class="pad {E}">${S.onboarded ? '' : journey(2)}<p class="h1 ${S.onboarded ? 'mt8' : 'mt24'}">Твои 5 направлений</p>
         <div class="card mt16"><div class="row"><span class="grow lbl">Точность профиля: ${ACC[l].name}</span>${accBars(l)}</div><p class="bs mt8" style="color:var(--text-2)">${ACC[l].hint}</p></div>
         <div class="stack mt16">${top.map(dirItem).join('')}</div>
         <p class="note mt16">Это черновик, а не приговор. «Попробовал — не зашло» тоже результат.</p></div>`,
-      main: { text: 'Дальше: куда поступать?', a: 'stagego', v: 'stage3' }
+      main: S.onboarded ? { text: 'Смотреть профессии', a: 'tab', v: 'profs' } : { text: 'Дальше: куда поступать?', a: 'stagego', v: 'stage3' }
     };
   }
 };
@@ -805,76 +906,140 @@ SCREENS.app = {
   }
 };
 const TABS = {};
+/* Главная. Порядок блоков — от «что сделать сейчас» к «что можно, если есть время»:
+   шапка → следующий шаг → сегодня (3 дела дня) → твои направления → расти и играй → коллекция → вузы → по фану → Pro */
+function nextStep() {
+  const pod = probeOfDay(), g = String(S.profile.grade || '10');
+  if (!interestsDone()) return { k: 'Следующий шаг · 3 минуты', t: 'Уточни профиль', d: `Тест интересов: ${IQ.length} занятий — и направления станут точнее.`, btn: 'Пройти тест', a: 'interests', r: '+40 опыта · +30 коинов' };
+  if (S.floors === 0 && S.coins >= FLOOR_COST[0]) return { k: 'Следующий шаг · 10 секунд', t: 'Заложи первый этаж', d: `Башня «${career().name}» — твоя будущая карьера по ступеням. Коины на первый этаж уже есть.`, btn: 'К башне', a: 'tower' };
+  if (pod && !S.probes[pod.id] && (S.pro || !freeProbeUsed())) return { k: 'Следующий шаг · 3 минуты', t: 'Проживи смену', d: `${pod.title}. Решения, последствия и мини-игры — проверь, твоё ли это.`, btn: 'Начать пробу', a: 'probe', v: pod.id, r: '+30 опыта · +20 коинов' };
+  if (!S.profile.ent && g !== '9') return { k: 'Следующий шаг · 1 минута', t: 'Узнай шанс на грант', d: 'Введи балл пробного ЕНТ — покажем оценку по каждому вузу.', btn: 'Ввести балл', a: 'tab', v: 'unis' };
+  if (!S.umatch.done && umDeck().length) return { k: 'Следующий шаг · 2 минуты', t: 'Собери свои вузы', d: 'Вуз-матч: листай вузы с фото — зайдёт или мимо. Мэтчи попадут в твою ленту.', btn: 'Листать вузы', a: 'umatch', r: '+20 опыта · +20 коинов' };
+  const step = roadItems(g).find((t) => !S.road[t.id]);
+  if (step) return { k: `Шаг плана · ${g} класс`, t: clean(step.title), d: clean(step.desc), btn: 'Открыть план', a: 'tab', v: 'path', r: `+${step.xp || 10} опыта · +15 коинов` };
+  return null;
+}
 TABS.home = () => {
   const a = myArch(), l = accLevel();
   const dIdx = dayIdx();
   const dil = arr(DAILY.dilemmas)[dIdx % (arr(DAILY.dilemmas).length || 1)];
   const fact = arr(DAILY.facts)[dIdx % (arr(DAILY.facts).length || 1)];
   const poll = arr(DAILY.polls)[dIdx % (arr(DAILY.polls).length || 1)];
-  const pod = probeOfDay(); const podDone = pod && S.probes[pod.id] === today();
+  const pod = probeOfDay(); const podDone = (S.probeDay[today()] || 0) > 0;
   const dd = S.daily[today()] || {};
   const dq = dailyQuests(), dqn = dq.filter((q) => q.done).length;
   const c = career(), n = S.floors, can = n < 8 && level() >= FLOOR_LEVEL[n] && S.coins >= FLOOR_COST[n];
   const quests = questList().filter((q) => !questDone(q)).length;
   const feed = NEWS.filter((x) => myUnis().includes(x.uni)).slice(0, 3);
+  const ns = nextStep(), top = dirRank().slice(0, 3), xpIn = S.xp % 100, st = streak();
+  const dilNote = dil && dd.dil ? (dd.dil === 'a' ? dil.an : dil.bn) : '';
   return {
-    html: `<div class="pad {E}">
-      <div class="hello"><span class="ava m">${myAva('lime')}</span><div class="grow"><p class="h3">Привет!</p><p class="cap mt4">${esc(a.name)} · ур. ${level()} · ${levelName()}</p></div>
-        <span class="streak" title="Коины">${coin(S.coins)}</span><span class="streak" title="Серия дней">${ic('flame')} ${streak()}</span></div>
+    html: `<div class="pad home {E}">
+      <div class="hello">
+        <button class="ava avbtn" data-a="tab" data-v="path" aria-label="Мой путь">${myAva('lime')}</button>
+        <div class="grow"><p class="h3">${TG_NAME ? 'Привет, ' + esc(TG_NAME) : 'Привет'}!</p>
+          <div class="lvl"><span class="cap">${esc(a.name)} · ур. ${level()}</span><span class="bar"><i style="width:${xpIn}%"></i></span></div></div>
+        <div class="pills">${coinPill()}<span class="streak ${S.days[today()] ? 'hot' : ''}" aria-label="Серия дней">${ic('flame')} ${st}</span></div>
+      </div>
+
+      ${ns ? `<div class="hero nstep"><span class="nstar">${starSvg(2.4)}</span><p class="cap">${esc(ns.k)}</p><p class="h2 mt4">${esc(ns.t)}</p><p class="bs mt8">${esc(ns.d)}</p>
+        <button class="mainbtn dark mt16" data-a="${ns.a}" data-v="${ns.v || ''}">${esc(ns.btn)} ${ic('chev')}</button>${ns.r ? `<p class="cap mt8 nrew">${esc(ns.r)}</p>` : ''}</div>` : ''}
+
+      <p class="sec"><span class="h3">Сегодня</span><span class="cap">${dqn === 3 ? 'всё закрыто · новое через' : dqn + ' из 3 · осталось'} <b id="cd">${untilMidnight()}</b></span></p>
+      <div class="card tdy">
+        <div class="seg3" aria-hidden="true">${dq.map((q) => `<i class="${q.done ? 'on' : ''}"></i>`).join('')}</div>
+        ${pod ? `<button class="trow ${podDone ? 'done' : ''}" data-a="pod"><span class="pic">${ic(podDone ? 'check' : 'play', podDone ? 2.5 : 2)}</span><span class="grow"><span class="cap">Проба дня · 3 мин</span><span class="lbl">${esc(pod.title)}</span></span><span class="rw">${podDone ? 'готово' : '+30 опыта'}</span></button>` : ''}
+        ${dil ? `<div class="trow col ${dd.dil ? 'done' : ''}" id="dil"><div class="row"><span class="pic">${ic(dd.dil ? 'check' : 'split', dd.dil ? 2.5 : 2)}</span><span class="grow"><span class="cap">Дилемма дня · 10 секунд</span><span class="lbl">${esc(dil.q)}</span></span><span class="rw">${dd.dil ? 'готово' : coin('+10')}</span></div>
+          <div class="ab">${['a', 'b'].map((k) => `<button class="${dd.dil === k ? 'on' : ''}" data-a="dil" data-v="${k}">${esc(dil[k])}</button>`).join('')}</div>
+          ${dd.dil ? `<p class="bs dnote">${esc(dilNote || 'Засчитано. Дилеммы помогают понять, что тебе важно в работе.')}</p>` : ''}</div>` : ''}
+        <button class="trow ${dd.news ? 'done' : ''}" data-a="digest"><span class="pic">${ic(dd.news ? 'check' : 'bell', dd.news ? 2.5 : 2)}</span><span class="grow"><span class="cap">Новости твоих вузов</span><span class="lbl">${esc(feed[0] ? feed[0].title : 'Дайджест недели')}</span></span><span class="rw">${dd.news ? 'готово' : coin('+10')}</span></button>
+        <p class="cap tfoot">${dqn === 3 ? `${ic('flame')} Все три закрыты — бонус +30 коинов получен. Серия: ${st} ${plural(st, 'день', 'дня', 'дней')}.` : 'Закрой все три — получишь ещё +30 коинов и продлишь серию.'}</p>
+      </div>
+
+      <p class="sec"><span class="h3">Твои направления</span><button class="textbtn sm" data-a="mydirs">Все 5</button></p>
+      <button class="card d3" data-a="mydirs">${top.map((d, i) => `<span class="d3i ${i === 0 ? 'first' : ''}"><i>${ic(d.id)}</i><b>${esc(d.name)}</b>${i === 0 ? '<span class="badge lime-b">топ</span>' : ''}</span>`).join('')}
+        <span class="d3f"><span class="row" style="gap:8px"><span class="cap">Точность профиля: ${ACC[l].name}</span>${accBars(l)}</span><span class="cap">${esc(ACC[l].hint)}</span></span></button>
+
+      <p class="sec"><span class="h3">Расти и играй</span></p>
       <button class="towercard" data-a="tower">
-        <span class="tc-l"><span class="cap">Башня карьеры</span><span class="h2" style="display:block;margin-top:4px">${esc(c.name)}</span>
-        <span class="bs" style="display:block;margin-top:6px">Этаж ${n} из 8${n ? ' · ' + esc(c.st[n - 1]) : ''}</span>
+        <span class="tc-l"><span class="cap">Башня карьеры</span><span class="h3" style="display:block;margin-top:4px">${esc(c.name)}</span>
+        <span class="bs" style="display:block;margin-top:6px;color:var(--text-2)">Этаж ${n} из 8${n ? ' · ' + esc(c.st[n - 1]) : ''}</span>
         <span class="tc-b ${can ? 'go' : ''}">${can ? 'Можно строить этаж' : n >= 8 ? 'Башня построена' : `Этаж ${n + 1}: ${FLOOR_COST[n]} коинов · ур. ${FLOOR_LEVEL[n]}`}</span></span>
         <span class="tc-r">${towerHTML(true)}</span></button>
-      <div class="hub mt12">
-        <button data-a="quests"><i>${ic('flag')}</i><b>Квесты</b><span>${quests} активн.</span></button>
+      <div class="hub mt8">
+        <button data-a="quests"><i>${ic('flag')}</i><b>Квесты</b><span>${quests ? quests + ' ' + plural(quests, 'активный', 'активных', 'активных') : 'все сделаны'}</span></button>
         <button data-a="game"><i>${ic('game')}</i><b>Забег</b><span>мини-игра</span></button>
         <button data-a="prizes"><i>${ic('gift')}</i><b>Призы</b><span>за коины</span></button>
-        <button data-a="friends"><i>${ic('people')}</i><b>Друзья</b><span>вайбы</span></button>
+        <button data-a="friends"><i>${ic('people')}</i><b>Друзья</b><span>сравни вайб</span></button>
       </div>
-      <button class="umhero mt12" data-a="umatch"><span class="umst">${starSvg(3)}</span><span class="grow"><span class="h3" style="display:block">Вуз-матч</span><span class="cap" style="display:block;margin-top:2px;color:inherit;opacity:.7">${umDeck().length ? `Свайпай вузы с фото — зайдёт или мимо` : `Мэтчей: ${S.umatch.likes.length}`}</span></span>${ic('chev')}</button>
-      <div class="card mt16"><div class="row"><span class="lbl grow">Квесты дня</span><span class="cap">${dqn} / 3</span></div><div class="bar mt8"><i style="width:${dqn / 3 * 100}%"></i></div>
-        <div class="stack mt12" style="gap:4px">${dq.map((q) => `<button class="dq ${q.done ? 'done' : ''}" data-a="${q.a}" data-v="${q.v || ''}"><span class="ck2">${ic('check', 3)}</span><span class="grow">${q.n}</span><span class="cap">${q.r}</span></button>`).join('')}</div>
-        <p class="cap mt8">Закрой все три — +30 коинов и огонёк серии.</p></div>
-      ${pod ? `<div class="inv mt12 podcard"><div class="row"><span class="cap" style="color:inherit;opacity:.7">Проба дня · 3 мин</span><span class="grow"></span><span class="cap" style="color:inherit;opacity:.7">${podDone ? 'новая через' : 'сменится через'} <b id="cd">${untilMidnight()}</b></span></div>
-        <p class="h2 mt8">${esc(pod.title)}</p><p class="bs mt8" style="opacity:.75">${esc(pod.intro)}</p>
-        ${podDone ? `<p class="lbl mt16">${ic('check')} Пройдено. Завтра — новая профессия.</p>` : `<button class="mainbtn mt16" data-a="probe" data-v="${pod.id}">${ic('play')} Играть · +30 опыта · +20 коинов</button>`}</div>` : ''}
-      <p class="sec"><span class="h3">Коллекция профессий</span><button class="textbtn" style="padding:0;min-height:0" data-a="coll">${collCount()} / ${PROFS.length}</button></p>
+
+      <p class="sec"><span class="h3">Коллекция профессий</span><button class="textbtn sm" data-a="coll">${collCount()} из ${PROFS.length}</button></p>
       <div class="coll">${collSorted().slice(0, 10).map(collCard).join('')}</div>
-      <p class="sec"><span class="h3">Что нового в твоих вузах</span><button class="textbtn" style="padding:0;min-height:0" data-a="digest">Дайджест</button></p>
-      ${feed.length ? `<div class="stack">${feed.map(newsItem).join('')}</div>` : `<div class="card"><p class="bs">Жми «Следить» у вуза — здесь появятся его новости и события.</p></div>`}
-      <p class="sec"><span class="h3">На сегодня</span><span class="cap">по желанию</span></p>
-      <div class="today">
-        ${dil ? `<div class="tile wide" id="dil"><div class="row"><span class="ic">${ic('split')}</span><span class="cap">Дилемма дня · 30 сек · +10 коинов</span></div><p class="lbl mt12">${esc(dil.q)}</p>
-          <div class="ab">${['a', 'b'].map((k) => `<button class="${dd.dil === k ? 'on' : ''}" data-a="dil" data-v="${k}">${esc(dil[k])}</button>`).join('')}</div>
-          ${dd.dil ? `<p class="cap mt8">Засчитано. Дилеммы уточняют, что тебе важно в работе.</p>` : ''}</div>` : ''}
-        ${fact ? `<div class="tile"><span class="ic">${ic('bulb')}</span><span><span class="cap" style="display:block">Факт дня</span><span class="bs" style="display:block;margin-top:4px">${esc(fact.text)}</span></span></div>` : ''}
-        ${poll ? `<div class="tile"><span class="ic">${ic('people')}</span><span><span class="cap" style="display:block">Кринж или база</span><span class="lbl" style="display:block;margin-top:4px">${esc(poll.text)}</span></span>
-          <div class="ab" style="grid-template-columns:1fr 1fr">${[['k', 'Кринж'], ['b', 'База']].map(([k, nn]) => `<button class="${dd.poll === k ? 'on' : ''}" data-a="poll" data-v="${k}">${nn}</button>`).join('')}</div></div>` : ''}
-        <button class="tile wide" data-a="week"><div class="row"><span class="ic">${ic('cal')}</span><span class="grow"><span class="lbl" style="display:block">Итоги недели</span><span class="cap" style="display:block;margin-top:2px">Что ты сделал и куда сдвинулся профиль</span></span><span class="chev">${ic('chev')}</span></div></button>
+
+      <p class="sec"><span class="h3">Твои вузы</span><button class="textbtn sm" data-a="digest">Дайджест</button></p>
+      <button class="umhero" data-a="umatch"><span class="umst">${ic('heart')}</span><span class="grow"><span class="lbl" style="display:block">Вуз-матч</span><span class="cap" style="display:block;margin-top:2px;color:inherit;opacity:.7">${umDeck().length ? 'Листай вузы с фото — зайдёт или мимо' : `Мэтчей: ${S.umatch.likes.length} — посмотреть`}</span></span>${ic('chev')}</button>
+      ${feed.length ? `<div class="stack mt8">${feed.map(newsItem).join('')}</div>` : `<div class="card mt8"><p class="bs">Жми «Следить» у вуза — здесь появятся его новости и события.</p></div>`}
+
+      <p class="sec"><span class="h3">По фану</span><span class="cap">листай →</span></p>
+      <div class="fun">
+        ${poll ? `<div class="funcard"><span class="cap">Кринж или база</span><p class="lbl mt8">${esc(poll.text)}</p>
+          <div class="ab mt12">${[['k', 'Кринж'], ['b', 'База']].map(([k, nn]) => `<button class="${dd.poll === k ? 'on' : ''}" data-a="poll" data-v="${k}">${nn}</button>`).join('')}</div>
+          ${dd.poll && poll.take ? `<p class="bs dnote">${esc(poll.take)}</p>` : ''}</div>` : ''}
+        ${fact ? `<div class="funcard"><span class="cap">Факт дня</span><p class="bs mt8">${esc(fact.text)}</p></div>` : ''}
+        <button class="funcard" data-a="week"><span class="cap">Итоги недели</span><p class="lbl mt8">Что ты сделал за 7 дней и куда сдвинулся профиль</p><span class="funico">${ic('cal')}</span></button>
       </div>
-      <div class="hero mt24"><p class="cap">Твоё топ-направление</p><p class="h2 mt4">${esc((dirRank()[0] || {}).name || '')}</p>
-        <div class="row mt12"><span class="bs grow">Точность профиля: <b>${ACC[l].name}</b></span>${accBars(l)}</div><p class="bs mt4">${ACC[l].hint}</p>
-        ${l < 3 ? `<button class="mainbtn mt16" style="background:#111;color:#fff" data-a="${interestsDone() ? 'tab' : 'interests'}" data-v="profs">${interestsDone() ? 'Пройти пробу профессии' : 'Уточнить профиль — 3 минуты'}</button>` : ''}</div>
-      ${S.pro ? '' : `<button class="procard mt12" data-a="paywall"><span class="grow"><span class="cap" style="display:block;color:#9A9A94">VibeU Pro</span><span class="lbl" style="display:block;margin-top:4px">Ты узнал, кто ты. Pro покажет, как туда дойти.</span></span><span class="badge lime-b">7 дней бесплатно</span></button>`}
+
+      ${S.pro ? '' : `<button class="procard mt24" data-a="paywall"><span class="grow"><span class="cap" style="display:block;color:#9A9A94">VibeU Pro</span><span class="lbl" style="display:block;margin-top:4px">Ты узнал, кто ты. Pro покажет, как туда дойти.</span></span><span class="badge lime-b">7 дней бесплатно</span></button>`}
     </div>`
   };
 };
+
+/* Профессии: пробы — карточками-«сменами», профессии — картами коллекции */
+const probeDir = (pr) => { const pf = byId(PROFS, pr.profession); return pf ? pf.direction : 'biz'; };
+const stepKind = (st) => (st && st.kind) || 'choice';
+const probeGames = (pr) => arr(pr.steps).filter((s) => stepKind(s) !== 'choice').length;
+function probeCard(pr) {
+  const done = S.probes[pr.id]; const locked = !S.pro && !done && freeProbeUsed();
+  const parts = String(pr.title || '').split(': '); const g = probeGames(pr);
+  return `<button class="pcard ${done ? 'done' : ''}" data-a="probe" data-v="${pr.id}">
+    <span class="pc-top"><i>${ic(probeDir(pr))}</i><span class="pc-st">${done ? ic('check', 2.5) : locked ? ic('lock') : '3 мин'}</span></span>
+    <b>${esc(parts[0])}</b><span class="pc-s">${esc(parts.slice(1).join(': ') || pr.role || '')}</span>
+    <span class="pc-k">${done ? 'Пройдено · лаймовая карта' : `${arr(pr.steps).length} решений${g ? ' · ' + g + ' ' + plural(g, 'мини-игра', 'мини-игры', 'мини-игр') : ''}`}</span></button>`;
+}
 TABS.profs = () => {
-  const top = dirRank().slice(0, 5);
+  const rank = dirRank().map((d) => d.id); const top = dirRank().slice(0, 5);
   const f = S.dirFilter || (top[0] && top[0].id);
   const list = PROFS.filter((p) => !f || f === 'all' || p.direction === f);
+  const probes = PROBES.slice().sort((x, y) => (!!S.probes[x.id] - !!S.probes[y.id]) || rank.indexOf(probeDir(x)) - rank.indexOf(probeDir(y)));
+  const doneN = PROBES.filter((p) => S.probes[p.id]).length;
   return {
-    html: `<div class="pad {E}"><p class="h1">Профессии</p><p class="bs mt8" style="color:var(--text-2)">Открывай карты профессий и пробуй работу на вкус — за 3 минуты.</p>
-      <button class="card row mt16" style="width:100%;text-align:left" data-a="coll"><span class="pic">${ic('star')}</span><span class="grow"><span class="lbl" style="display:block">Коллекция: ${collCount()} из ${PROFS.length}</span><span class="cap" style="display:block;margin-top:2px">Открой карточку — профессия изучена. Пройди пробу — лаймовая карта.</span></span><span class="chev">${ic('chev')}</span></button>
-      <p class="sec"><span class="h3">Пробы профессий</span><span class="cap">${S.pro ? 'все открыты' : '1 бесплатно в день'}</span></p>
-      <div class="stack">${PROBES.map((pr) => { const done = S.probes[pr.id]; const locked = !S.pro && !done && freeProbeUsed(); return `<button class="prof" data-a="probe" data-v="${pr.id}"><span class="pic">${done ? ic('check', 2.5) : ic('play')}</span><span class="grow"><span class="lbl" style="display:block">${esc(pr.title)}</span><span class="cap" style="display:block;margin-top:2px">${done ? 'Пройдено · лаймовая карта' : '3 минуты · 5 решений · +30 опыта'}</span></span>${locked ? `<span class="lock">${ic('lock')}</span>` : `<span class="chev">${ic('chev')}</span>`}</button>`; }).join('')}</div>
-      <p class="sec"><span class="h3">Твои направления</span></p>
-      <div class="chips">${top.map((d) => `<button class="chip ${f === d.id ? 'on' : ''}" data-a="dirf" data-v="${d.id}">${esc(d.name)}</button>`).join('')}<button class="chip ${f === 'all' ? 'on' : ''}" data-a="dirf" data-v="all">Все</button></div>
-      <div class="stack mt16">${list.map((p) => `<button class="prof" data-a="prof" data-v="${p.id}"><span class="pic">${ic(p.direction)}</span><span class="grow" style="min-width:0"><span class="lbl" style="display:block">${esc(p.name)}</span><span class="cap" style="display:block;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.what)}</span></span>${tried(p) ? `<span class="badge lime-b">${ic('check')}</span>` : S.seen[p.id] ? '' : '<span class="badge">новая</span>'}</button>`).join('') || '<p class="empty">Пусто</p>'}</div>
+    html: `<div class="pad {E}"><p class="h1">Профессии</p><p class="bs mt8" style="color:var(--text-2)">Не читай про работу — проживи смену. Три минуты, пять решений, и видно, твоё ли это.</p>
+      <p class="sec"><span class="h3">Пробы</span><span class="cap">${doneN} из ${PROBES.length} · ${S.pro ? 'все открыты' : freeProbeUsed() ? 'следующая завтра' : '1 в день бесплатно'}</span></p>
+      <div class="pcards">${probes.map(probeCard).join('')}</div>
+      <button class="card row mt16" style="width:100%;text-align:left" data-a="coll"><span class="pic">${ic('star')}</span><span class="grow"><span class="lbl" style="display:block">Коллекция: ${collCount()} из ${PROFS.length}</span><span class="bar mt8" style="display:block"><i style="width:${collCount() / (PROFS.length || 1) * 100}%"></i></span></span><span class="chev">${ic('chev')}</span></button>
+      <p class="sec"><span class="h3">Карты профессий</span><span class="cap">открой — и она в коллекции</span></p>
+      <div class="chips scrollx">${top.map((d) => `<button class="chip ${f === d.id ? 'on' : ''}" data-a="dirf" data-v="${d.id}">${esc(d.name)}</button>`).join('')}<button class="chip ${f === 'all' ? 'on' : ''}" data-a="dirf" data-v="all">Все</button></div>
+      <div class="stack mt16">${list.map((p) => `<button class="prof" data-a="prof" data-v="${p.id}"><span class="pic ${tried(p) ? 'lime' : ''}">${ic(p.direction)}</span><span class="grow" style="min-width:0"><span class="lbl" style="display:block">${esc(p.name)}</span><span class="cap clamp2" style="margin-top:2px">${esc(p.what)}</span></span>${tried(p) ? `<span class="badge lime-b">${ic('check')}</span>` : S.seen[p.id] ? `<span class="chev">${ic('chev')}</span>` : '<span class="badge">новая</span>'}</button>`).join('') || '<p class="empty">В этом направлении пока пусто</p>'}</div>
     </div>`
   };
 };
+/* список вузов вынесен отдельно: поиск обновляет только его, поле ввода не теряет фокус */
+function uniListHTML() {
+  const t = S.uniTab; let list = ranked();
+  if (t === 'fav') list = list.filter((m) => S.favs.includes(m.u.id));
+  if (t === 'all') list = UNIS.map(uniMatch).sort((a, b) => promo(b.u) - promo(a.u) || tier(a.u) - tier(b.u) || a.u.name.localeCompare(b.u.name, 'ru'));
+  if (S.uniCity) list = list.filter((m) => m.u.city === S.uniCity);
+  const q = t === 'all' ? String(S.uniQ || '').trim().toLowerCase() : '';
+  if (q) list = list.filter((m) => [m.u.name, m.u.short, m.u.city].concat(arr(m.u.programs)).join(' ').toLowerCase().includes(q));
+  let locked = '';
+  if (t === 'for' && !S.pro && list.length > 3) {
+    const rest = list.slice(3); list = list.slice(0, 3);
+    locked = `<button class="lockcard" data-a="paywall"><span class="blurnames">${rest.slice(0, 8).map((m) => esc(m.u.short || m.u.name)).join(' · ')}</span>
+      <span class="lockover">${ic('lock')}<b>Ещё ${rest.length} ${plural(rest.length, 'вуз', 'вуза', 'вузов')} в твоём порядке</b><span>Порядок под твой профиль и сравнение — в Pro. Все вузы списком — во вкладке «Все».</span></span></button>`;
+  }
+  const empty = t === 'fav' ? ['Шортлист пока пуст', 'Жми на сердечко у вуза — он появится здесь. Или собери шортлист через Вуз-матч.'] : q ? ['Ничего не нашли', 'Попробуй название, город или программу — например, «дизайн».'] : ['В этом городе пока пусто', 'Выбери «Все города» — список станет длиннее.'];
+  return list.map((m) => uniCard(m)).join('') + locked || `<div class="empty"><p class="lbl">${empty[0]}</p><p class="bs mt8">${empty[1]}</p></div>`;
+}
 TABS.unis = () => {
   const t = S.uniTab;
   const cities = [...new Set(UNIS.map((u) => u.city))];
@@ -884,6 +1049,7 @@ TABS.unis = () => {
     if (S.feedF === 'my') list = list.filter((n) => myUnis().includes(n.uni));
     if (S.feedF === 'events') list = list.filter((n) => n.eventDate && n.eventDate >= today()).sort((a, b) => a.eventDate.localeCompare(b.eventDate));
     return {
+      key: 'app-unis-feed',
       html: `<div class="pad {E}"><p class="h1">Университеты</p>${segs}
         <div class="chips mt12">${[['my', 'Мои вузы'], ['events', 'Скоро'], ['all', 'Все вузы']].map(([k, n]) => `<button class="chip ${S.feedF === k ? 'on' : ''}" data-a="feedf" data-v="${k}">${n}</button>`).join('')}</div>
         <button class="hero row mt16" style="width:100%;text-align:left" data-a="digest"><span class="grow"><span class="cap" style="display:block">Каждый понедельник в боте</span><span class="h3" style="display:block;margin-top:4px">Дайджест недели</span></span>${ic('chev')}</button>
@@ -891,43 +1057,37 @@ TABS.unis = () => {
         <p class="note mt16">Новости и события — из официальных источников вузов, ссылка в каждой карточке.</p></div>`
     };
   }
-  let list = ranked();
-  if (t === 'fav') list = list.filter((m) => S.favs.includes(m.u.id));
-  if (t === 'all') list = UNIS.map(uniMatch).sort((a, b) => promo(b.u) - promo(a.u) || tier(a.u) - tier(b.u) || a.u.name.localeCompare(b.u.name, 'ru'));
-  if (S.uniCity) list = list.filter((m) => m.u.city === S.uniCity);
-  let locked = '';
-  if (t === 'for' && !S.pro && list.length > 3) {
-    const rest = list.slice(3); list = list.slice(0, 3);
-    locked = `<button class="lockcard" data-a="paywall"><span class="blurnames">${rest.slice(0, 8).map((m) => esc(m.u.short || m.u.name)).join(' · ')}</span>
-      <span class="lockover">${ic('lock')}<b>Ещё ${rest.length} вузов в твоём порядке</b><span>Порядок под твой профиль и сравнение — в Pro. Все вузы списком — во вкладке «Все».</span></span></button>`;
-  }
+  const head = { for: 'Подобрали под твоё направление, вайб и город.', all: `Все ${UNIS.length} ${plural(UNIS.length, 'вуз', 'вуза', 'вузов')}: сначала те, что на слуху.`, fav: 'Твой шортлист: за этими вузами следим и считаем шанс на грант.' }[t] || '';
   return {
+    key: 'app-unis-' + t,
     html: `<div class="pad {E}"><p class="h1">Университеты</p>${segs}
-      <div class="chips mt12"><button class="chip ${!S.uniCity ? 'on' : ''}" data-a="unicity" data-v="">Все города</button>${cities.map((c) => `<button class="chip ${S.uniCity === c ? 'on' : ''}" data-a="unicity" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-      ${t === 'fav' ? '' : `<button class="umhero mt16" data-a="umatch"><span class="umst">${starSvg(3)}</span><span class="grow"><span class="h3" style="display:block">Вуз-матч</span><span class="cap" style="display:block;margin-top:2px;color:inherit;opacity:.7">${umDeck().length ? `Свайпни ${umDeck().length} вузов: зайдёт или мимо` : `Мэтчей: ${S.umatch.likes.length} — посмотреть`}</span></span>${ic('chev')}</button>`}
-      ${S.profile.ent || t === 'fav' ? '' : `<div class="mt16">${scoreBox(true)}</div>`}
+      <p class="bs mt12" style="color:var(--text-2)">${head}</p>
+      ${t === 'all' ? `<label class="search mt12">${ic('search')}<span class="sr">Поиск вуза</span><input id="uq" type="search" placeholder="Название, город или программа" value="${esc(S.uniQ || '')}" autocomplete="off"></label>` : ''}
+      <div class="chips scrollx mt12"><button class="chip ${!S.uniCity ? 'on' : ''}" data-a="unicity" data-v="">Все города</button>${cities.map((c) => `<button class="chip ${S.uniCity === c ? 'on' : ''}" data-a="unicity" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      ${t === 'for' ? `<button class="umhero mt16" data-a="umatch"><span class="umst">${ic('heart')}</span><span class="grow"><span class="lbl" style="display:block">Вуз-матч</span><span class="cap" style="display:block;margin-top:2px;color:inherit;opacity:.7">${umDeck().length ? `Листай ${umDeck().length} ${plural(umDeck().length, 'вуз', 'вуза', 'вузов')}: зайдёт или мимо` : `Мэтчей: ${S.umatch.likes.length} — посмотреть`}</span></span>${ic('chev')}</button>` : ''}
+      ${S.profile.ent || t !== 'for' ? '' : `<div class="mt16">${scoreBox(true)}</div>`}
       ${t === 'fav' && S.favs.length >= 2 ? `<button class="mainbtn mt16" data-a="compare">${ic('scale2')} Сравнить вузы бок о бок${S.pro ? '' : ' · Pro'}</button>` : ''}
-      <div class="stack mt16" style="gap:12px">${list.map((m) => uniCard(m)).join('') || `<div class="empty"><p class="lbl">Пока пусто</p><p class="bs mt8">Жми на сердечко у вуза — он появится здесь.</p></div>`}${locked}</div>
+      <div class="stack mt16" style="gap:12px" id="unilist">${uniListHTML()}</div>
       <p class="note mt16">Порядок «Для тебя» формируют твой профиль и данные о вузах. Исключение — платное место: оно стоит первым и всегда помечено «Партнёр».</p></div>`
   };
 };
 TABS.path = () => {
   const a = myArch(), g = S.roadGrade || S.profile.grade || '10', l = accLevel();
   const xpIn = S.xp % 100;
-  const passport = Object.keys(S.road).map((id) => { for (const k of ['9', '10', '11']) { const t = arr(ROAD[k]).find((x) => x.id === id); if (t) return t.title; } const c = S.custom.find((x) => x.id === id); return c ? c.title : null; }).filter(Boolean)
+  const passport = Object.keys(S.road).map((id) => { for (const k of ['9', '10', '11']) { const t = arr(ROAD[k]).find((x) => x.id === id); if (t) return clean(t.title); } const c = S.custom.find((x) => x.id === id); return c ? c.title : null; }).filter(Boolean)
     .concat(Object.keys(S.probes).map((id) => 'Проба: ' + ((byId(PROBES, id) || {}).title || id)))
     .concat(questList().filter(questDone).map((q) => 'Квест: ' + q.title));
   const tests = [
-    ['Вайб-тест', '12 ситуаций', S.vibe.a.filter((x) => x != null).length >= VQ.length, 'redo-vibe'],
-    ['Свайпы занятий', SW.length + ' карточек', S.swipe.i >= SW.length, 'redo-swipe'],
+    ['Вайб-тест', VQ.length + ' ситуаций', vibeDone({ a: vibeA() }), 'redo-vibe'],
+    ['Свайпы занятий', SW.length + ' карточек', swipeS().likes.length + swipeS().dislikes.length >= SW.length, 'redo-swipe'],
     ['Тест интересов', IQ.length + ' вопросов · +40 опыта', interestsDone(), 'interests']
   ];
   return {
     html: `<div class="pad {E}">
-      <div class="row"><span class="ava l">${myAva('lime')}</span><div class="grow"><p class="cap">Мой путь</p><p class="h2 mt4">${esc(a.name)}</p><p class="cap mt4">${esc(S.profile.grade || '—')} класс · ${esc(S.profile.city || '')}</p></div></div>
-      <div class="card mt16"><div class="row"><span class="lbl grow">Уровень ${level()} · ${levelName()}</span><span class="cap">${xpIn} / 100 опыта</span></div><div class="bar mt8"><i style="width:${xpIn}%"></i></div>
-        <div class="row mt12" style="gap:8px;flex-wrap:wrap"><span class="streak" style="background:var(--bg)">${coin(S.coins)}</span><span class="streak" style="background:var(--bg)">${ic('flame')} ${streak()} дн.</span><span class="streak" style="background:var(--bg)">${ic('tower')} ${S.floors} / 8</span></div>
-        <p class="cap mt12">Опыт — только за реальные дела: пробы, квесты, шаги плана. Уровень прокачивает аватар (ур. 3 — звезда на худи, ур. 5 — нимб) и открывает этажи башни.</p></div>
+      <div class="row"><span class="ava l bobbing">${myAva('lime')}</span><div class="grow"><p class="cap">Мой путь</p><p class="h2 mt4">${esc(a.name)}</p><p class="cap mt4">${esc(S.profile.grade || '—')} класс${S.profile.city ? ' · ' + esc(S.profile.city) : ''}</p><button class="textbtn sm mt4" data-a="share">Поделиться вайбом</button></div></div>
+      <div class="card mt16"><div class="row"><span class="lbl grow">Уровень ${level()} · ${levelName()}</span><span class="cap"><span data-cnt="xp" data-to="${xpIn}">${xpIn}</span> / 100 опыта</span></div><div class="bar mt8"><i style="width:${xpIn}%"></i></div>
+        <div class="row mt12" style="gap:8px;flex-wrap:wrap">${coinPill('onbg')}<span class="streak onbg">${ic('flame')} ${streak()} ${plural(streak(), 'день', 'дня', 'дней')}</span><span class="streak onbg">${ic('tower')} ${S.floors} / 8</span></div>
+        <p class="cap mt12">Опыт — только за реальные дела: пробы, квесты, шаги плана. Уровень открывает этажи башни и прокачивает аватар: ур. 2 — узор, ур. 3 — звезда, ур. 4 — рамка.</p></div>
       <p class="sec"><span class="h3">Значки</span><span class="cap">${Object.keys(S.badges).length} / ${BADGES.length}</span></p>
       <div class="badges">${BADGES.map((b) => `<div class="bdg ${S.badges[b[0]] ? 'on' : ''}"><i>${S.badges[b[0]] ? ic('trophy') : ic('lock')}</i><b>${b[1]}</b><span>${b[2]}</span></div>`).join('')}</div>
       <p class="sec"><span class="h3">Дорожная карта</span></p>
@@ -958,7 +1118,7 @@ SCREENS.tower = {
       back: true, key: 'tower',
       html: `<div class="pad {E}"><p class="cap">Башня карьеры</p><p class="h1 mt4">${esc(c.name)}</p>
         <p class="bs mt8" style="color:var(--text-2)">Каждый этаж — ступень будущей карьеры с примерным годом. Этаж открывает уровень (опыт за реальные дела), строят коины (квесты, игра, активность).</p>
-        <div class="row mt16" style="gap:8px"><span class="streak">${coin(S.coins)}</span><span class="streak">ур. ${level()}</span><span class="streak">${ic('tower')} ${n} / 8</span></div>
+        <div class="row mt16" style="gap:8px">${coinPill()}<span class="streak">ур. ${level()}</span><span class="streak">${ic('tower')} ${n} / 8</span></div>
         <div class="mt16">${towerHTML(false)}</div>
         <p class="sec"><span class="h3">Строить другую карьеру</span></p>
         <div class="chips">${top.map((d) => `<button class="chip ${careerDir() === d.id ? 'on' : ''}" data-a="career" data-v="${d.id}">${esc(CAREERS[d.id] ? CAREERS[d.id].name : d.name)}</button>`).join('')}</div>
@@ -1056,7 +1216,7 @@ SCREENS.prizes = {
     return {
       back: true,
       html: `<div class="pad {E}"><p class="h1">Призы</p><p class="bs mt8" style="color:var(--text-2)">Меняй коины на реальные бонусы от VibeU и партнёров. Приз выдаём кодом — контакты партнёрам не передаём.</p>
-        <div class="row mt16"><span class="streak">${coin(S.coins)}</span></div>
+        <div class="row mt16">${coinPill()}</div>
         <div class="stack mt16" style="gap:10px">${PRIZES.map((z) => { const got = S.prizes[z.id]; const can = S.coins >= z.price; return `<div class="prize ${got ? 'got' : ''}"><span class="pic">${ic(z.by === 'VibeU' ? 'star' : 'gift')}</span><span class="grow"><span class="row" style="gap:6px;flex-wrap:wrap"><span class="cap">${esc(z.by)}</span>${z.by !== 'VibeU' ? partnerTag(z.sample) : ''}</span><span class="lbl" style="display:block;margin-top:4px">${esc(z.name)}</span>${got ? `<span class="cap" style="display:block;margin-top:4px">Код: <b>${esc(got)}</b></span>` : ''}</span>
           ${got ? `<span class="badge lime-b">${ic('check')}</span>` : `<button class="minibtn ${can ? 'go' : ''}" data-a="redeem" data-v="${z.id}">${coin(z.price)}</button>`}</div>`; }).join('')}</div>
         <p class="note mt16">Призы с пометкой «пример» показывают, как это будет работать с партнёрами.</p></div>`
@@ -1105,7 +1265,7 @@ SCREENS.week = {
     const pr = Object.values(S.probes).filter(inW).length, st = Object.values(S.road).filter(inW).length, days = Object.keys(S.days).filter(inW).length;
     const qd = Object.values(S.quests).filter((q) => q && inW(q.done)).length;
     const top = dirRank()[0] || {};
-    const stats = [['проб профессий', pr], ['шагов плана', st], ['квестов', qd], ['дней в VibeU', days]];
+    const stats = [[plural(pr, 'проба профессии', 'пробы профессий', 'проб профессий'), pr], [plural(st, 'шаг плана', 'шага плана', 'шагов плана'), st], [plural(qd, 'квест', 'квеста', 'квестов'), qd], [plural(days, 'день в VibeU', 'дня в VibeU', 'дней в VibeU'), days]];
     return {
       surface: 'lime', back: true, key: 'week',
       html: `<div class="result {E}"><p class="cap" style="color:#111">Итоги недели</p><p class="display mt4">Твоя неделя</p>
@@ -1148,7 +1308,7 @@ SCREENS.compare = {
       back: true,
       html: `<div class="pad {E}"><p class="h1">Сравнение</p>
         <div class="cmp head mt16"><span></span>${us.map((x) => `<b class="ch">${uniLogo(x)}${esc(x.short || x.name)}</b>`).join('')}</div>
-        <div class="card">${row('Город', (u) => esc(u.city))}${row('Тип', (u) => esc(u.type || '—'))}${row('Цена', (u) => esc(u.price ? u.price.text : '—'))}${row('Общежитие', (u) => u.dorm ? 'есть' : u.dorm === false ? 'нет' : '—')}${row('Гранты', (u) => u.grant ? 'есть' : 'нет')}
+        <div class="card">${row('Город', (u) => esc(u.city))}${row('Тип', (u) => esc(u.type || '—'))}${row('Цена', (u) => esc(u.price ? u.price.text : '—'))}${row('Общежитие', (u) => u.dorm ? 'есть' : u.dorm === false ? 'нет' : '—')}${row('Гранты', (u) => u.grant ? 'есть' : u.grant === false ? 'нет' : 'уточняем')}
           ${row('Вайб для тебя', (u, m) => vibeWord(m.vibe))}${row('Шанс на грант', (u, m) => { const c = chance(u, m.dir); return c ? c.w : 'введи балл'; })}
           ${VIBE7.map(([k, n]) => row(n, (u) => `${(u.vibe && u.vibe[k]) || '—'} / 5`)).join('')}</div>
         <p class="note mt12">Цифры — с годом и источником в карточке вуза. Шанс — оценка, а не гарантия.</p></div>`
@@ -1170,44 +1330,94 @@ SCREENS.prof = {
         <div class="card mt16 why"><div class="row"><span class="lbl grow">Почему тебе может подойти</span>${S.pro ? '<span class="badge lime-b">Pro</span>' : ''}</div>
           <p class="bs mt8">${esc(why[0])}</p>
           ${S.pro ? why.slice(1).map((x) => `<p class="bs mt8">${esc(x)}</p>`).join('') : `<div class="lockwrap mt8"><div class="blur" aria-hidden="true">${why.slice(1).map((x) => `<p class="bs mt8">${esc(x)}</p>`).join('')}</div><button class="lockover2" data-a="paywall">${ic('lock')} Полный разбор под твой профиль — в Pro</button></div>`}</div>
-        <p class="sec"><span class="h3">День из жизни</span></p><div class="stack">${arr(pf.day).map((x, i) => `<div class="list-item"><span class="num">${i + 1}</span><span class="bs grow">${esc(x)}</span></div>`).join('')}</div>
+        <p class="sec"><span class="h3">День из жизни</span></p><div class="dayline">${arr(pf.day).map((x, i) => `<div class="dl"><span class="dlt">${['Утро', 'День', 'Вечер', 'Ночь'][i] || ''}</span><span class="bs grow">${escc(x)}</span></div>`).join('')}</div>
         <p class="sec"><span class="h3">Что прокачать</span></p><div class="chips">${arr(pf.skills).map((x) => `<span class="chip" style="display:inline-flex;align-items:center">${esc(x)}</span>`).join('')}</div>
         <div class="today mt24"><div class="tile"><span class="cap">Предметы ЕНТ</span><span class="lbl">${esc(pf.entSubjects || d.entSubjects || '—')}</span></div>
-          <div class="tile"><span class="cap">Зарплата</span><span class="lbl">${esc(String(pf.salary || '—').replace('[проверить]', '').trim())}</span><span class="cap">данные проверяются</span></div></div>
+          <div class="tile"><span class="cap">Зарплата</span><span class="lbl">${escc(pf.salary || '—')}</span><span class="cap">ориентир, данные проверяются</span></div></div>
         <p class="sec"><span class="h3">Где учиться</span></p><div class="stack">${unis.map((u) => `<button class="list-item" data-a="uni" data-v="${u.id}"><span class="num">${ic('uni')}</span><span class="grow"><span class="lbl" style="display:block">${esc(u.short || u.name)}</span><span class="cap" style="display:block;margin-top:2px">${esc(u.city)}</span></span><span class="chev">${ic('chev')}</span></button>`).join('') || '<p class="bs">Скоро добавим.</p>'}</div></div>`,
-      main: probe ? { text: tried(pf) ? 'Пройти пробу ещё раз' : 'Попробовать профессию — 3 мин', a: 'probe', v: probe.id } : null
+      main: probe ? { text: tried(pf) ? 'Пройти пробу ещё раз' : 'Проживи смену — 3 минуты', a: 'probe', v: probe.id } : null
     };
   }
 };
 
-/* Проба профессии */
+/* Проба профессии — симулятор смены: три шкалы, выборы с последствиями и мини-игры
+   kind: choice (выбор), spot (найди проблему), split (распредели ресурс), order (расставь по порядку) */
+const itemText = (x) => typeof x === 'string' ? x : (x && (x.text || x.name)) || '';
+function probeMeters(pr, r) {
+  const v = {}; arr(pr.meters).forEach((m) => { v[m.id] = 3; });
+  arr(r && r.res).forEach((x) => { if (x && x.fx) Object.entries(x.fx).forEach(([k, d]) => { if (k in v) v[k] = Math.max(0, Math.min(5, v[k] + Number(d || 0))); }); });
+  return v;
+}
+function metersHTML(pr, r, fx) {
+  const ms = arr(pr.meters); if (!ms.length) return '';
+  const v = probeMeters(pr, r);
+  return `<div class="meters">${ms.map((m) => { const d = fx && Number(fx[m.id] || 0); return `<div class="meter ${d > 0 ? 'up' : d < 0 ? 'dn' : ''}"><span class="mn">${esc(m.name)}${d ? `<b>${d > 0 ? '+' : '−'}${Math.abs(d)}</b>` : ''}</span><span class="mbar">${[1, 2, 3, 4, 5].map((k) => `<i class="${k <= v[m.id] ? 'on' : ''}"></i>`).join('')}</span></div>`; }).join('')}</div>`;
+}
+function probeStepHTML(st, r) {
+  const kind = stepKind(st), res = r.res[r.i], pk = r.picks[r.i];
+  if (kind === 'spot') {
+    return `<div class="spot ${st.mono ? 'mono' : ''}">${arr(st.lines).map((ln, k) => `<button class="sline ${res ? (k === st.answer ? 'right' : pk === k ? 'wrong' : 'dim') : ''}" data-a="${res ? 'noop' : 'pspot'}" data-v="${k}"><span class="ln">${res && k === st.answer ? ic('check', 3) : k + 1}</span><span class="lt">${esc(ln)}</span></button>`).join('')}</div>`;
+  }
+  if (kind === 'split') {
+    const al = res ? pk : (r.tmp || arr(st.items).map(() => 0)); const left = st.total - al.reduce((s, x) => s + x, 0);
+    return `<div class="split"><p class="left ${left === 0 ? 'zero' : ''}">${res ? 'Распределено' : 'Осталось раскидать'}: <b>${res ? st.total : left}</b> ${esc(st.unit || '')}</p>
+      ${arr(st.items).map((it, k) => `<div class="srow ${res && res.top === k ? 'top' : ''}"><div class="row"><span class="lbl grow">${esc(it.name)}</span>${res ? '' : `<button class="pm" data-a="psplit" data-v="${k}:-1" ${al[k] <= 0 ? 'disabled' : ''} aria-label="Меньше">−</button>`}<b class="sv">${al[k]}</b>${res ? '' : `<button class="pm" data-a="psplit" data-v="${k}:1" ${left <= 0 ? 'disabled' : ''} aria-label="Больше">+</button>`}</div><span class="sbar"><i style="width:${al[k] / st.total * 100}%"></i></span></div>`).join('')}</div>`;
+  }
+  if (kind === 'order') {
+    const ord = (r.ord && r.ord[r.i]) || arr(st.items).map((_, k) => k), sel = res ? pk : (r.tmp || []);
+    return `<div class="order">${ord.map((idx) => { const pos = sel.indexOf(idx); const cls = res ? (pos === idx ? 'right' : 'wrong') : pos >= 0 ? 'on' : ''; return `<button class="oitem ${cls}" data-a="${res ? 'noop' : 'porder'}" data-v="${idx}"><span class="on">${pos >= 0 ? pos + 1 : ''}</span><span class="grow">${esc(itemText(st.items[idx]))}</span>${res && pos !== idx ? `<span class="cap">лучше ${idx + 1}-м</span>` : ''}</button>`; }).join('')}</div>`;
+  }
+  return `<div class="stack">${arr(st.options).map((o, k) => `<button class="opt ${pk === k ? 'on' : ''} ${res && pk !== k ? 'dim' : ''}" data-a="${res ? 'noop' : 'pans'}" data-v="${k}"><span class="ck">${ic('check', 3)}</span>${esc(o.text)}</button>`).join('')}</div>`;
+}
+const STEP_HINT = { spot: 'Тапни по строке с проблемой', split: 'Жми + и −, пока не раскидаешь всё', order: 'Тапай по порядку: что первым, что вторым' };
+function probeInit() {
+  const r = S.probeRun, pr = r && byId(PROBES, r.id), st = pr && pr.steps[r.i]; if (!r) return; r.tmp = null; if (!st) return;
+  const k = stepKind(st);
+  if (k === 'split') r.tmp = arr(st.items).map(() => 0);
+  if (k === 'order') { const base = arr(st.items).map((_, i) => i); let o = shuffle(base), guard = 0; while (o.every((x, i) => x === i) && base.length > 1 && guard++ < 20) o = shuffle(base); r.ord = r.ord || {}; r.ord[r.i] = o; r.tmp = []; }
+}
 SCREENS.probe = {
-  back() { const r = S.probeRun; if (r && r.i > 0 && !r.shown && r.i < 99) { r.i--; r.picks.pop(); save(); render(); return true; } },
+  back() { const r = S.probeRun; if (r && r.i > 0 && r.i < 99 && !r.res[r.i]) { r.i--; r.res.length = r.i; r.picks.length = r.i; probeInit(); navDir = 'back'; save(); render(); return true; } },
   render(p) {
-    const pr = byId(PROBES, p.id); if (!pr) return { back: true, html: '<p class="empty">Проба не найдена</p>' };
-    if (!S.probeRun || S.probeRun.id !== pr.id) S.probeRun = { id: pr.id, i: -1, picks: [], shown: false };
-    const r = S.probeRun;
+    const pr = byId(PROBES, p.id); if (!pr) return { back: true, html: '<div class="empty"><p class="lbl">Проба не найдена</p></div>' };
+    if (!S.probeRun || S.probeRun.id !== pr.id || !Array.isArray(S.probeRun.res)) S.probeRun = { id: pr.id, i: -1, picks: [], res: [], ord: {}, tmp: null };
+    const r = S.probeRun, n = pr.steps.length, g = probeGames(pr);
     if (r.i === -1) {
       return { surface: 'carbon', back: true, key: 'probe-intro-' + pr.id,
-        html: `<div class="stagehead {E}"><span class="timepill" style="background:var(--vu-lime);color:#111">${ic('play')} Проба профессии · 3 мин</span><p class="display mt24" style="color:var(--vu-lime)">${esc(pr.title)}</p><p class="body mt16">${esc(pr.intro)}</p><p class="cap mt24">5 решений. Правильных ответов нет — есть последствия.</p></div>`,
+        html: `<div class="stagehead {E}"><span class="pbig">${ic(probeDir(pr), 1.6)}</span><span class="timepill mt24" style="background:var(--vu-lime);color:#111">${ic('play')} Проба профессии · 3 мин</span>
+          <p class="display mt16" style="color:var(--vu-lime)">${esc(pr.title)}</p>${pr.role ? `<p class="h3 mt12">${esc(pr.role)}</p>` : ''}<p class="body mt12">${esc(pr.intro)}</p>
+          ${arr(pr.meters).length ? `<div class="mprev mt24"><p class="cap">За сменой следят три шкалы</p>${metersHTML(pr, { res: [] })}</div>` : ''}
+          <p class="cap mt16">${n} решений${g ? `, из них ${g} ${plural(g, 'мини-игра', 'мини-игры', 'мини-игр')}` : ''}. Правильных ответов нет — есть последствия.</p></div>`,
         main: { text: 'Начать смену', a: 'pstart' } };
     }
-    if (r.i >= pr.steps.length) {
-      const types = {}; r.picks.forEach((pk, i) => { const o = pr.steps[i].options[pk]; if (o && o.type) types[o.type] = (types[o.type] || 0) + 1; });
+    if (r.i >= n) {
+      const types = {}; r.res.forEach((x) => { if (x && x.type) types[x.type] = (types[x.type] || 0) + 1; });
       const tt = Object.entries(types).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => byId(ITYPES, k)).filter(Boolean);
+      const games = pr.steps.map((s, i) => stepKind(s) !== 'choice' && r.res[i] && r.res[i].ok != null ? r.res[i].ok : null).filter((x) => x != null);
       return { surface: 'lime', key: 'probe-end-' + pr.id,
-        html: `<div class="result {E}"><p class="cap" style="color:#111">Проба пройдена</p><p class="display mt4">${esc(pr.title)}</p><p class="body mt16">${esc(pr.outro)}</p>
-          ${tt.length ? `<p class="h3 mt24">Что в тебе сработало</p><div class="strengths mt12">${tt.map((t) => `<span>${esc(t.name)}</span>`).join('')}</div>` : ''}
+        html: `<div class="result {E}"><p class="cap" style="color:#111">Смена закрыта</p><p class="display mt4">${esc(pr.title)}</p>
+          ${arr(pr.meters).length ? `<div class="card mt16"><p class="cap" style="color:#111">Итог смены</p>${metersHTML(pr, r)}${games.length ? `<p class="bs mt12">Мини-игры: ${games.filter(Boolean).length} из ${games.length} с первого раза.</p>` : ''}</div>` : ''}
+          <p class="body mt16">${esc(pr.outro)}</p>
+          ${tt.length ? `<p class="h3 mt24">Что в тебе сработало</p><div class="stack mt12">${tt.map((t) => `<div class="card"><p class="lbl">${esc(t.name)}</p><p class="bs mt4">${esc(t.desc)}</p></div>`).join('')}</div>` : ''}
           <p class="note mt24">Проба — не тест на профпригодность. Это способ почувствовать работу изнутри.</p></div>`,
-        main: { text: 'Забрать награду', a: 'pdone' } };
+        main: { text: S.probes[pr.id] ? 'Готово' : 'Забрать награду', a: 'pdone' } };
     }
-    const st = pr.steps[r.i], pk = r.picks[r.i];
-    return { back: true, key: 'probe-' + pr.id + '-' + r.i + (r.shown ? 's' : ''),
-      html: `<div class="qwrap {E}">${prog(r.i + 1, pr.steps.length)}<p class="cap mt16">${esc(pr.title)}</p><p class="qtitle" style="margin-top:8px">${esc(st.text)}</p>
-        <div class="stack">${st.options.map((o, k) => `<button class="opt ${pk === k ? 'on' : ''}" data-a="${r.shown ? 'noop' : 'pans'}" data-v="${k}" ${r.shown && pk !== k ? 'style="opacity:.45"' : ''}><span class="ck">${ic('check', 3)}</span>${esc(o.text)}</button>`).join('')}</div>
-        ${r.shown ? `<div class="inv mt16 pop"><p class="cap" style="color:inherit;opacity:.6">Последствие</p><p class="body mt4">${esc(st.options[pk].result)}</p></div>` : ''}</div>`,
-      main: r.shown ? { text: r.i + 1 < pr.steps.length ? 'Следующее решение' : 'Итог смены', a: 'pnext' } : null };
-  }
+    const st = pr.steps[r.i], kind = stepKind(st), res = r.res[r.i];
+    let main = null;
+    if (res) main = { text: r.i + 1 < n ? 'Дальше' : 'Итог смены', a: 'pnext' };
+    else if (kind === 'split') main = { text: 'Готово', a: 'psplitok', disabled: arr(r.tmp).reduce((s, x) => s + x, 0) !== st.total };
+    else if (kind === 'order') main = { text: 'Готово', a: 'porderok', disabled: arr(r.tmp).length < arr(st.items).length };
+    const label = res ? (res.label || (res.ok === true ? 'В точку' : res.ok === false ? 'Почти' : 'Последствие')) : '';
+    return { back: true, key: 'probe-' + pr.id + '-' + r.i,
+      html: `<div class="qwrap pstep {E}"><div class="pdots" aria-label="Шаг ${r.i + 1} из ${n}">${pr.steps.map((_, k) => `<i class="${k < r.i ? 'done' : k === r.i ? 'now' : ''}"></i>`).join('')}</div>
+        ${metersHTML(pr, r, res && res.fx)}
+        <p class="cap mt16">${esc(pr.role || pr.title)} · решение ${r.i + 1} из ${n}</p><p class="qtitle sm">${esc(st.text)}</p>
+        ${!res && STEP_HINT[kind] ? `<p class="hint">${ic('bolt')} ${STEP_HINT[kind]}</p>` : ''}
+        ${probeStepHTML(st, r)}
+        ${res ? `<div class="inv mt16 pop pres" id="pres"><p class="cap" style="color:inherit;opacity:.6">${esc(label)}</p><p class="body mt4">${esc(res.text || '')}</p></div>` : ''}</div>`,
+      main };
+  },
+  after() { const el = document.getElementById('pres'); if (el && el.dataset.s !== '1') { el.dataset.s = '1'; setTimeout(() => { try { el.scrollIntoView({ behavior: 'smooth', block: 'end' }); } catch (e) {} }, 60); } }
 };
 
 /* Тест интересов */
@@ -1255,7 +1465,7 @@ SCREENS.uni = {
         <div class="links mt12"><button class="follow ${fol ? 'on' : ''}" data-a="follow" data-v="${u.id}">${ic('bell')} ${fol ? 'Слежу' : 'Следить'}</button>${links.map(([url, i, n]) => `<a class="follow" href="${esc(url)}" target="_blank" rel="noopener">${ic(i)} ${n}</a>`).join('')}</div>
         <div class="match"><span class="mt ${m.dirOk ? 'ok' : ''}">${ic(m.dir || 'uni')} ${esc((byId(DIRS, m.dir) || {}).name || '')}</span><span class="mt ${m.vibe >= 0.6 ? 'ok' : ''}">Вайб: ${vibeWord(m.vibe)}</span>${u.dorm ? '<span class="mt">Общага есть</span>' : u.dorm === false ? '<span class="mt">Без общаги</span>' : ''}${u.grant ? '<span class="mt">Есть гранты</span>' : ''}</div>
         <div class="hero mt24"><p class="cap">Шанс на грант · ${esc((byId(DIRS, m.dir) || {}).name || '')}</p>
-          ${ch ? `<p class="chance mt4">${cap1(ch.w)}</p>${ch.p ? `<p class="bs mt8">Твой балл — ${esc(S.profile.ent)}. Минимальный балл на грант в ${esc(ch.p.year || 'прошлом году')} — ${esc(ch.p.value)}.</p>` : ''}` : `<p class="h3 mt4">Введи балл пробника — посчитаем</p>`}
+          ${ch ? `<p class="chance mt4 pop">${cap1(ch.w)}</p>${ch.p ? `<p class="bs mt8">Твой балл — ${esc(S.profile.ent)}. Минимальный балл на грант в ${esc(ch.p.year || 'прошлом году')} — ${esc(ch.p.value)}.</p>` : ''}` : `<p class="h3 mt4">Введи балл пробника — посчитаем</p>`}
           <div class="score mt12"><label class="sr" for="ent">Балл пробника из 140</label><input id="ent" inputmode="numeric" maxlength="3" placeholder="из 140" value="${esc(S.profile.ent || '')}"><button data-a="ent">Пересчитать</button></div>
           <p class="note mt8" style="color:#111">Это оценка, а не гарантия.${pass && pass.source ? ` Источник: <a href="${esc(pass.source)}" target="_blank" rel="noopener">${esc(host(pass.source))}</a>` : ''}</p></div>
         ${arr(t.beyond).length ? `<p class="sec"><span class="h3">Что получишь, кроме пар</span></p><div class="beyond">${t.beyond.map((x) => `<div class="by"><span class="bstar">${starSvg(3)}</span><span>${esc(x)}</span></div>`).join('')}</div>` : ''}
@@ -1267,7 +1477,7 @@ SCREENS.uni = {
         ${u.admission ? `<p class="sec"><span class="h3">Поступление</span></p><div class="card"><p class="bs">${esc(u.admission.text)}</p>${u.admission.source ? `<p class="src mt8">${esc(u.admission.year || '')} · <a href="${esc(u.admission.source)}" target="_blank" rel="noopener">${esc(host(u.admission.source))}</a></p>` : ''}</div>` : ''}
         <p class="sec"><span class="h3">Деньги</span></p>
         <div class="card"><p class="lbl">${u.price ? esc(u.price.text) : 'Цену уточняем'}</p>${u.price && u.price.source ? `<p class="src mt4">${esc(u.price.year || '')} · <a href="${esc(u.price.source)}" target="_blank" rel="noopener">${esc(host(u.price.source))}</a></p>` : ''}
-          <p class="bs mt8">${u.grant ? 'Есть госгранты.' : 'Госгрантов нет.'} ${u.dorm ? 'Общежитие есть.' : u.dorm === false ? 'Общежития нет.' : ''}</p></div>
+          <p class="bs mt8">${u.grant ? 'Есть госгранты.' : u.grant === false ? 'Госгрантов нет.' : 'Про гранты уточняем у вуза.'} ${u.dorm ? 'Общежитие есть.' : u.dorm === false ? 'Общежития нет.' : ''}</p></div>
         ${arr(u.facts).length ? `<p class="sec"><span class="h3">Интересное</span></p><div class="stack">${arr(u.facts).map((f) => `<div class="card"><p class="bs">${esc(f.text)}</p>${f.source ? `<p class="src mt8"><a href="${esc(f.source)}" target="_blank" rel="noopener">${esc(host(f.source))}</a></p>` : ''}</div>`).join('')}</div>` : ''}
         <button class="list-item mt24" data-a="quests"><span class="num">${ic('flag')}</span><span class="grow"><span class="lbl" style="display:block">Квест: разведка кампуса</span><span class="cap" style="display:block;margin-top:2px">Сходи, узнай, сдай мини-тест — +60 коинов</span></span><span class="chev">${ic('chev')}</span></button>
         ${arr(t.sources).length ? `<p class="sec"><span class="h3">Источники</span></p><p class="src">${t.sources.map((x) => `<a href="${esc(x)}" target="_blank" rel="noopener">${esc(host(x))}</a>`).join(' · ')}</p>` : ''}
@@ -1387,7 +1597,7 @@ SCREENS.paywall = {
         <p class="h1 mt16">Бесплатно — узнаёшь, кто ты.</p><p class="h1">Pro — понимаешь, как туда дойти.</p>
         <div class="ptable mt24"><div class="pr head"><span></span><b>Free</b><b>Pro</b></div>${rows.map(([n, f, pr]) => `<div class="pr"><span>${n}</span><b>${f}</b><b class="pro">${pr}</b></div>`).join('')}</div>
         <div class="stack mt24">${plans.map(([id, n, d, pr]) => `<button class="paycard ${pick === id ? 'on' : ''}" data-a="paypick" data-v="${id}"><span class="radio"></span><span class="grow"><span class="lbl" style="display:block">${n}</span><span class="cap" style="display:block;margin-top:2px;color:#111;opacity:.7">${d}</span></span><span class="pr"><b>${starIcon}${pr}</b></span></button>`).join('')}</div>
-        <p class="bs mt16" style="text-align:center">Дешевле, чем шаурма в неделю.</p>
+        <p class="bs mt16" style="text-align:center">Сначала 7 дней бесплатно. Не зайдёт — отменишь в два тапа.</p>
         <p class="bs mt4" style="text-align:center"><button class="textbtn" data-a="gift">У меня подарочный код</button></p>
         <p class="cap mt8" style="text-align:center;color:#111">Оплата — Telegram Stars. Подписку можно отменить в любой момент.<br><button class="textbtn" style="font-size:13px" data-a="botcmd" data-v="/terms">Условия</button> · <button class="textbtn" style="font-size:13px" data-a="botcmd" data-v="/paysupport">Поддержка</button></p></div>`,
       main: { text: cur[0] === 'sub' ? 'Попробовать 7 дней бесплатно' : `Купить за ${cur[3]} Stars`, a: 'pay', v: cur[0] }
@@ -1397,12 +1607,16 @@ SCREENS.paywall = {
 
 /* ---------------- отрисовка ---------------- */
 function render() {
-  const r = S.route; const def = SCREENS[r.name] || SCREENS.bot;
-  const scr = def.render(r.p || {});
+  /* в Telegram экрана «чат с ботом» нет — это часть демо для браузера */
+  if (!SCREENS[S.route.name] || (IN_TG && S.route.name === 'bot')) S.route = S.onboarded ? { name: 'app', p: { tab: 'home' } } : { name: IN_TG ? 'intro' : 'bot', p: {} };
+  const r = S.route; const def = SCREENS[r.name];
+  let scr;
+  try { scr = def.render(r.p || {}); }
+  catch (e) { console.error(e); scr = { back: true, html: `<div class="empty"><p class="lbl">Что-то сломалось на этом экране</p><p class="bs mt8">Вернись назад — прогресс сохранён.</p><button class="subbtn mt16" data-a="gohome">На главную</button></div>` }; }
   const key = (scr.key || r.name) + JSON.stringify(r.p || {});
   const anim = key !== lastKey; lastKey = key;
   const prevScroll = APP.querySelector('.scroll'); const st = prevScroll ? prevScroll.scrollTop : 0;
-  APP.className = 'app ' + (scr.surface || '');
+  APP.className = 'app ' + (scr.surface || '') + (IN_TG ? ' tgapp' : '') + (anim ? ' nv' : '');
   const html = (scr.html || '').replace(/\{E\}/g, anim ? 'enter' : '');
   if (scr.raw) { APP.innerHTML = html; }
   else {
@@ -1413,26 +1627,30 @@ function render() {
       foot = `<nav class="tabbar">${[['home', 'Главная', 'home'], ['profs', 'Профессии', 'bag'], ['unis', 'Университеты', 'uni'], ['path', 'Мой путь', 'path']].map(([id, n, i]) => `<button class="tab ${scr.tabs === id ? 'on' : ''}" data-a="tab" data-v="${id}"><i>${ic(i)}</i>${n}</button>`).join('')}</nav>`;
     } else if (scr.foot) foot = `<div class="foot">${scr.foot}</div>`;
     else if (scr.main) foot = `<div class="foot"><button class="mainbtn" data-a="${scr.main.a}" data-v="${scr.main.v || ''}" ${scr.main.disabled ? 'disabled' : ''}>${esc(scr.main.text)}</button>${scr.sub ? `<button class="subbtn" data-a="${scr.sub.a}">${esc(scr.sub.text)}</button>` : ''}</div>`;
-    APP.innerHTML = head + `<div class="scroll">${html}</div>` + foot;
+    APP.innerHTML = head + `<div class="scroll${anim && navDir ? ' in-' + navDir : ''}">${html}</div>` + foot;
     const sc = APP.querySelector('.scroll'); if (sc) sc.scrollTop = anim ? 0 : st;
   }
+  navDir = '';
   if (def.after) def.after();
   const chat = document.getElementById('chat'); if (chat) chat.scrollTop = chat.scrollHeight;
+  runCounters();
   syncTelegram(scr);
   document.querySelectorAll('.proto-btn[data-a="theme"]').forEach((b) => b.classList.toggle('on', b.dataset.v === document.documentElement.dataset.theme));
   checkBadges();
 }
+const toHex = (c) => { const m = String(c).match(/\d+(\.\d+)?/g); return m && m.length >= 3 ? '#' + m.slice(0, 3).map((x) => Math.round(+x).toString(16).padStart(2, '0')).join('') : '#ffffff'; };
 function syncTelegram(scr) {
   if (!IN_TG) return;
-  try {
-    const bg = getComputedStyle(APP).backgroundColor;
-    TG.setHeaderColor(bg); TG.setBackgroundColor(bg); if (TG.setBottomBarColor) TG.setBottomBarColor(bg);
-    scr.back ? TG.BackButton.show() : TG.BackButton.hide();
-  } catch (e) {}
+  const bg = toHex(getComputedStyle(APP).backgroundColor);
+  try { TG.setHeaderColor(bg); } catch (e) {}
+  try { TG.setBackgroundColor(bg); } catch (e) {}
+  try { if (TG.setBottomBarColor) TG.setBottomBarColor(bg); } catch (e) {}
+  /* системная «Назад» нужна на всех экранах, кроме корневых: иначе с оплаты и результата не выйти */
+  try { (scr.back || (scr.close && (S.back.length > 0 || S.onboarded))) ? TG.BackButton.show() : TG.BackButton.hide(); } catch (e) {}
 }
 setInterval(() => { const el = document.getElementById('cd'); if (el) el.textContent = untilMidnight(); }, 1000);
-/* фото вузов: если внешняя картинка не загрузилась — остаётся фирменная заглушка */
-document.addEventListener('error', (e) => { const t = e.target; if (t && t.tagName === 'IMG' && t.closest && t.closest('.ph')) t.remove(); }, true);
+/* фото вузов: если картинка не загрузилась — остаётся фирменная заглушка */
+document.addEventListener('error', (e) => { const t = e.target; if (t && t.tagName === 'IMG' && t.closest && t.closest('.ph,.ucph,.ulogo')) { const l = t.closest('.ulogo'); if (l) { l.classList.add('txt'); l.textContent = t.alt.replace('Логотип ', ''); } else t.remove(); } }, true);
 
 /* ---------------- свайп-жест ---------------- */
 function bindSwipe(cb) {
@@ -1452,14 +1670,19 @@ function swipeAnswer(like) {
   if (el) { el.style.transform = `translateX(${like ? 420 : -420}px) rotate(${like ? 24 : -24}deg)`; el.style.opacity = 0; }
   setTimeout(() => {
     S.swipe.i++; save();
-    if (S.swipe.i >= SW.length) go('dirres', {}, { replace: true }); else render();
+    if (S.swipe.i >= SW.length) { delete S.snap.swipe; haptic('ok'); go('dirres', {}, { replace: true }); } else render();
   }, 240);
 }
 
 /* ---------------- действия ---------------- */
+let justBuilt = false;
+const probeStep = () => { const r = S.probeRun, pr = r && byId(PROBES, r.id); return pr ? pr.steps[r.i] : null; };
 const A = {
   back: goBack,
-  close() { if (IN_TG && !S.onboarded) { TG.close(); return; } if (S.onboarded) goBack(); else go('bot', {}, { replace: true }); },
+  close() { if (S.onboarded || S.back.length) { goBack(); return; } if (IN_TG) { TG.close(); return; } go('bot', {}, { replace: true }); },
+  gohome() { home('home'); },
+  lvlok() { FX.querySelectorAll('.lvlup').forEach((x) => x.remove()); render(); },
+  mydirs() { go('dirres'); },
   tobot() { if (IN_TG) { TG.close(); return; } go('bot'); },
   open() { if (S.onboarded) home(); else { S.startedAt = S.startedAt || Date.now(); go('intro'); } },
   ask(v) { const q = v === 'free' ? 'А это бесплатно?' : 'А вы кто вообще?'; S.chat.push(['out', q], ['in', BOT_ANSWERS[v]]); save(); render(); },
@@ -1469,6 +1692,7 @@ const A = {
     APP.appendChild(box); setTimeout(() => document.addEventListener('click', function f() { box.remove(); document.removeEventListener('click', f); }), 0);
   },
   botcmd(v) {
+    if (IN_TG) { closeSheet(); sheet(`<p class="cap">${esc(v)}</p><p class="body mt8">${esc(BOT_ANSWERS[v] || '')}</p><button class="subbtn mt16" data-a="closesheet">Понятно</button>`); return; }
     if (v === '/start') { S.chat.push(['out', '/start']); save(); if (S.route.name === 'bot') render(); else go('bot'); return; }
     S.chat.push(['out', v], ['in', BOT_ANSWERS[v] || '']); save();
     if (S.route.name === 'bot' && !(S.route.p || {}).later) render(); else go('bot');
@@ -1480,9 +1704,13 @@ const A = {
     else if (v === 'digest') { home('home'); A.digest(); }
     else if (v === 'tower') { home('home'); go('tower'); }
   },
-  botlater() { go('bot', { later: true }); },
-  startflow() { haptic('tap'); go('lang'); },
-  lang(v) { if (v === 'kk') { toast('Қазақша — скоро. Тексты проверяет носитель языка.', 'globe'); return; } haptic('sel'); go('meet'); },
+  botlater() {
+    if (!IN_TG) { go('bot', { later: true }); return; }
+    sheet(`<p class="h2">Уведомления в боте</p><p class="bs mt8" style="color:var(--text-2)">Дайджест вузов раз в неделю, шаги плана и проба дня. Не чаще одного сообщения в день.</p>
+      <div class="seg mt16"><button class="${S.notify !== false ? 'on' : ''}" data-a="notify" data-v="1">Включены</button><button class="${S.notify === false ? 'on' : ''}" data-a="notify" data-v="0">Выключены</button></div>
+      <button class="subbtn mt16" data-a="closesheet">Готово</button>`);
+  },
+  startflow() { haptic('tap'); S.startedAt = S.startedAt || Date.now(); go('meet'); },
   grade(v) { S.profile.grade = v; haptic('sel'); save(); render(); },
   city(v) { S.profile.city = v; haptic('sel'); save(); render(); },
   subj(v) { const s = S.profile.subjects; const i = s.indexOf(v); if (i >= 0) s.splice(i, 1); else if (s.length < 4) s.push(v); else { toast('Максимум 4 предмета', 'close'); return; } haptic('sel'); save(); render(); },
@@ -1493,28 +1721,28 @@ const A = {
     if (v === 'stage2') return go('stage', { n: 2 });
     if (v === 'stage3') return go('stage', { n: 3 });
     if (v === 'stage4') return go('stage', { n: 4 });
-    if (v === 'vibe') { S.vibe = { i: 0, a: [], ord: [] }; return go('vibe', {}, { replace: true }); }
+    if (v === 'vibe') { if (!vibeDone(S.vibe)) S.vibe = { i: 0, a: [], ord: [] }; else S.vibe.i = 0; return go('vibe', {}, { replace: true }); }
     if (v === 'swipe') { S.swipe = { i: 0, likes: [], dislikes: [] }; return go('swipe', {}, { replace: true }); }
     go(v, {}, { replace: true });
   },
   vibeans(v) {
-    const k = Number(v); S.vibe.a[S.vibe.i] = k; haptic('sel'); save(); render();
+    const k = Number(v), at = S.vibe.i; S.vibe.a[at] = k; haptic('sel'); save(); render();
     setTimeout(() => {
-      if (S.route.name !== 'vibe') return;
-      if (S.vibe.i + 1 < VQ.length) { S.vibe.i++; save(); render(); }
-      else { haptic('ok'); go('vibres', {}, { replace: true }); setTimeout(confetti, 200); }
-    }, 260);
+      if (S.route.name !== 'vibe' || S.vibe.i !== at) return;
+      if (at + 1 < VQ.length) { S.vibe.i++; navDir = 'fwd'; save(); render(); }
+      else { haptic('ok'); delete S.snap.vibe; go('vibres', {}, { replace: true }); setTimeout(confetti, 200); }
+    }, 280);
   },
   share() {
-    const a = myArch();
+    const a = myArch(); closeSheet();
     sheet(`<div class="share"><span class="sstar">${starSvg(2.5)}</span><span class="slogo" role="img" aria-label="vibeU*"></span>
       <div><p class="cap" style="color:#9A9A94">Мой вайб</p><p class="sbig mt8">${esc(a.name)}</p><p class="h3 mt12" style="color:#fff">${esc(a.tagline || '')}</p>
       <div class="ava m mt16">${myAva('lime')}</div></div>
       <p class="bs" style="color:#9A9A94">А какой вайб у тебя? Пройди в боте VibeU — 10 минут.</p></div>
-      <button class="mainbtn mt16" data-a="copylink">${ic('share')} Поделиться ссылкой</button><button class="subbtn" data-a="closesheet">Сделаю скрин и закину в сторис</button>`);
+      <button class="mainbtn mt16" data-a="copylink">${ic('share')} ${IN_TG ? 'Отправить друзьям' : 'Скопировать ссылку'}</button><button class="subbtn" data-a="closesheet">Сделаю скрин и закину в сторис</button>`);
   },
-  copylink() { copy(location.href.split('#')[0]); closeSheet(); toast('Ссылка скопирована'); },
-  invite() { copy(location.href.split('#')[0]); toast('Ссылка скопирована — кидай в чат класса', 'send'); },
+  copylink() { const a = myArch(); const sent = shareLink(`Мой вайб в VibeU — ${a.name}. А какой у тебя? 10 минут — и знаешь, кем стать и куда поступать.`); closeSheet(); if (!sent) toast('Ссылка скопирована'); },
+  invite() { const sent = shareLink('Пройди вайб-тест в VibeU и сравним, кто мы. 10 минут.'); if (!sent) toast('Ссылка скопирована — кидай в чат класса', 'send'); },
   closesheet: () => closeSheet(),
   sw(v) { swipeAnswer(v === '1'); },
   um(v) { umAnswer(v === '1'); },
@@ -1522,11 +1750,13 @@ const A = {
   umreset() { S.umatch = { likes: [], skips: [], done: S.umatch.done, hist: [] }; save(); lastKey = ''; go('umatch', {}, { replace: true }); },
   umfavs() { S.uniTab = 'fav'; save(); home('unis'); },
   dir(v) { S.dirFilter = v; if (S.onboarded) home('profs'); else toast('Профессии направления — во вкладке «Профессии» после первого входа', 'bag'); },
-  notify(v) { S.notify = v === '1'; haptic('sel'); save(); render(); },
+  notify(v) { S.notify = v === '1'; haptic('sel'); save(); const sh = APP.querySelector('.scrim'); if (sh) { closeSheet(); render(); A.botlater(); } else render(); },
   finish() {
-    S.onboarded = true; S.xp = Math.max(S.xp, 20); S.coins += 50; markActive(); haptic('ok'); home('home');
-    const min = S.startedAt ? Math.max(1, Math.round((Date.now() - S.startedAt) / 60000)) : 10;
-    setTimeout(() => { confetti(); toast(`Профиль собран за ${min} мин. Держи 50 коинов на первый этаж башни!`, 'coin'); }, 150);
+    S.onboarded = true; markActive(); haptic('ok'); home('home');
+    if (S.paid.start) return;
+    S.paid.start = today(); S.xp = Math.max(S.xp, 20); S.coins += 50; save(); render();
+    const min = S.startedAt ? Math.max(1, Math.min(59, Math.round((Date.now() - S.startedAt) / 60000))) : 10;
+    setTimeout(() => { confetti(); flyCoins(50); toast(`Профиль собран за ${min} мин. Держи 50 коинов на первый этаж башни!`, 'coin'); }, 200);
   },
   tab(v) { haptic('sel'); home(v); },
   scrollto(v) { const el = document.getElementById(v); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
@@ -1554,8 +1784,8 @@ const A = {
     const n = S.floors; if (n >= 8) return;
     if (level() < FLOOR_LEVEL[n]) { toast(`Нужен уровень ${FLOOR_LEVEL[n]} — опыт дают пробы, квесты и шаги плана`, 'lock'); return; }
     if (S.coins < FLOOR_COST[n]) { toast(`Не хватает ${FLOOR_COST[n] - S.coins} коинов — квесты и забег помогут`, 'coin'); return; }
-    S.coins -= FLOOR_COST[n]; S.floors++; haptic('ok'); markActive(); save(); lastKey = ''; render();
-    setTimeout(() => { confetti(); toast(`Этаж ${S.floors}: ${career().st[S.floors - 1]}`, 'tower'); }, 150);
+    S.coins -= FLOOR_COST[n]; S.floors++; justBuilt = true; haptic('ok'); markActive(); save(); render(); justBuilt = false;
+    setTimeout(() => { confetti(); toast(S.floors >= 8 ? `Башня «${career().name}» построена!` : `Этаж ${S.floors}: ${career().st[S.floors - 1]}`, 'tower'); }, 420);
   },
   follow(v) {
     const i = S.follow.indexOf(v); const u = byId(UNIS, v) || {};
@@ -1616,42 +1846,73 @@ const A = {
   road(v) {
     if (S.road[v]) { delete S.road[v]; save(); render(); return; }
     let t; ['9', '10', '11'].forEach((k) => { t = t || arr(ROAD[k]).find((x) => x.id === v); }); t = t || S.custom.find((x) => x.id === v);
-    S.road[v] = today(); haptic('ok'); save(); render(); reward((t && t.xp) || 10, 15, 'шаг плана');
+    S.road[v] = today(); haptic('ok'); markActive(); save(); render(); rewardOnce('road:' + v, (t && t.xp) || 10, 15, 'шаг плана');
   },
-  dil(v) { const d = S.daily[today()] || (S.daily[today()] = {}); const first = !d.dil; d.dil = v; haptic('sel'); if (first) { S.coins += 10; markActive(); setTimeout(() => toast('+10 коинов · дилемма дня', 'coin'), 50); } save(); render(); checkDailyBonus(); },
+  dil(v) { const d = S.daily[today()] || (S.daily[today()] = {}); const first = !d.dil; d.dil = v; haptic('sel'); save(); render(); if (first) { S.coins += 10; markActive(); save(); render(); toast('+10 коинов · дилемма дня', 'coin'); flyCoins(10); } checkDailyBonus(); },
   poll(v) { const d = S.daily[today()] || (S.daily[today()] = {}); d.poll = v; haptic('sel'); save(); render(); },
   probe(v) {
     if (!S.pro && !S.probes[v] && freeProbeUsed()) { toast('Бесплатная проба на сегодня уже была — новая завтра', 'lock'); setTimeout(() => go('paywall'), 700); return; }
-    S.probeRun = { id: v, i: -1, picks: [], shown: false }; S.rankBefore = dirRank().map((d) => d.id); save(); go('probe', { id: v });
+    S.probeRun = { id: v, i: -1, picks: [], res: [], ord: {}, tmp: null }; S.rankBefore = dirRank().map((d) => d.id); save(); go('probe', { id: v });
   },
-  pstart() { S.probeRun.i = 0; haptic('tap'); save(); render(); },
-  pans(v) { const r = S.probeRun; r.picks[r.i] = Number(v); r.shown = true; haptic('sel'); save(); render(); },
-  pnext() { const r = S.probeRun; r.i++; r.shown = false; haptic('tap'); save(); render(); },
+  pstart() { S.probeRun.i = 0; probeInit(); haptic('tap'); navDir = 'fwd'; save(); render(); },
+  pans(v) {
+    const r = S.probeRun, st = probeStep(); if (!st || r.res[r.i]) return; const o = arr(st.options)[Number(v)]; if (!o) return;
+    r.picks[r.i] = Number(v); r.res[r.i] = { text: o.result, type: o.type || null, fx: o.fx || null }; haptic('sel'); save(); render();
+  },
+  pspot(v) {
+    const r = S.probeRun, st = probeStep(); if (!st || r.res[r.i]) return; const ok = Number(v) === Number(st.answer);
+    r.picks[r.i] = Number(v); r.res[r.i] = { text: ok ? st.ok : st.miss, type: ok ? (st.type || null) : null, fx: (ok ? st.fx : st.fxMiss) || null, ok }; haptic(ok ? 'ok' : 'bad'); save(); render();
+  },
+  psplit(v) {
+    const r = S.probeRun, st = probeStep(); if (!st || r.res[r.i]) return; const [k, d] = String(v).split(':').map(Number); const al = r.tmp || (r.tmp = arr(st.items).map(() => 0));
+    const left = st.total - al.reduce((s, x) => s + x, 0); if ((d > 0 && left <= 0) || (d < 0 && al[k] <= 0)) return;
+    al[k] += d; haptic('sel'); save(); render();
+  },
+  psplitok() {
+    const r = S.probeRun, st = probeStep(); if (!st || r.res[r.i]) return; const al = arr(r.tmp);
+    if (al.reduce((s, x) => s + x, 0) !== st.total) { toast('Раскидай всё до конца', 'close'); return; }
+    const top = al.indexOf(Math.max(...al)), it = st.items[top] || {};
+    r.picks[r.i] = al.slice(); r.res[r.i] = { text: it.note, type: it.type || null, fx: it.fx || null, top, label: 'Больше всего — ' + low1(it.name || '') }; r.tmp = null; haptic('ok'); save(); render();
+  },
+  porder(v) {
+    const r = S.probeRun, st = probeStep(); if (!st || r.res[r.i]) return; const sel = r.tmp || (r.tmp = []); const i = sel.indexOf(Number(v));
+    if (i >= 0) sel.splice(i); else sel.push(Number(v)); haptic('sel'); save(); render();
+  },
+  porderok() {
+    const r = S.probeRun, st = probeStep(); if (!st || r.res[r.i]) return; const sel = arr(r.tmp); if (sel.length < arr(st.items).length) return;
+    const ok = sel.every((x, i) => x === i);
+    r.picks[r.i] = sel.slice(); r.res[r.i] = { text: ok ? st.ok : st.miss, type: ok ? (st.type || null) : null, fx: (ok ? st.fx : st.fxMiss) || null, ok }; r.tmp = null; haptic(ok ? 'ok' : 'bad'); save(); render();
+  },
+  pnext() { const r = S.probeRun; r.i++; probeInit(); haptic('tap'); navDir = 'fwd'; save(); render(); },
   pdone() {
+    if (!S.probeRun) { goBack(); return; }
     const id = S.probeRun.id; const before = S.rankBefore || dirRank().map((d) => d.id);
-    const first = !S.probes[id]; const lv = level();
-    if (first) { S.probes[id] = today(); S.probeDay[today()] = (S.probeDay[today()] || 0) + 1; S.xp += 30; S.coins += 20; markActive(); }
-    S.probeRun = null; haptic('ok'); save(); home('home');
+    const first = !S.probes[id];
+    if (first) { S.probes[id] = today(); S.probeDay[today()] = (S.probeDay[today()] || 0) + 1; }
+    S.probeRun = null; haptic('ok');
+    /* возвращаемся туда, откуда запустили пробу */
+    S.route = S.back.pop() || { name: 'app', p: { tab: 'home' } }; navDir = 'back'; save(); render();
     const after = dirRank().map((d) => d.id);
     const rows = after.slice(0, 3).map((did, i) => { const was = before.indexOf(did); const d = byId(DIRS, did) || {}; const up = was > i; return `<div class="list-item"><span class="num">${i + 1}</span><span class="grow lbl">${esc(d.name)}</span>${up ? `<span class="badge lime-b">↑ было ${was + 1}</span>` : ''}</div>`; }).join('');
     const pr = byId(PROBES, id); const pf = pr && byId(PROFS, pr.profession);
-    sheet(`<p class="cap">Проба пройдена${first ? ' · +30 опыта · +20 коинов' : ''}</p><p class="h2 mt4">Профиль обновился</p>
-      ${pf ? `<div class="row mt16"><span class="cc tried big">${ic(pf.direction)}<span>${esc(pf.name)}</span></span><div class="grow"><p class="lbl">${first ? 'Новая лаймовая карта' : 'Карта уже в коллекции'}</p><p class="bs mt4" style="color:var(--text-2)">${collCount()} из ${PROFS.length} профессий открыто</p></div></div>` : ''}
-      <p class="h3 mt24">Твой топ сейчас</p><div class="stack mt12">${rows}</div>
-      <button class="mainbtn mt24" data-a="closesheet">Круто</button>`);
-    if (first) { setTimeout(confetti, 150); checkDailyBonus(); lvlUp(lv); }
+    sheet(`<p class="cap">Проба пройдена${first ? ' · +30 опыта · +20 коинов' : ''}</p><p class="h2 mt4">${first ? 'Новая карта в коллекции' : 'Профиль обновился'}</p>
+      ${pf ? `<div class="row mt16"><span class="cc tried big flip">${ic(pf.direction)}<span>${esc(pf.name)}</span></span><div class="grow"><p class="lbl">${first ? 'Лаймовая карта — ты это пробовал' : 'Карта уже в коллекции'}</p><p class="bs mt4" style="color:var(--text-2)">${collCount()} из ${PROFS.length} профессий открыто</p></div></div>` : ''}
+      <p class="h3 mt24">Твой топ направлений сейчас</p><div class="stack mt12">${rows}</div>
+      ${pf ? `<button class="mainbtn mt24" data-a="sheetprof" data-v="${pf.id}">Открыть карту профессии</button><button class="subbtn" data-a="closesheet">Потом</button>` : '<button class="mainbtn mt24" data-a="closesheet">Круто</button>'}`);
+    if (first) { reward(30, 20, 'проба'); setTimeout(confetti, 150); checkDailyBonus(); }
   },
-  interests() { S.interests = { i: 0, a: [] }; save(); go('interests'); },
+  sheetprof(v) { closeSheet(); A.prof(v); },
+  interests() { if (intFull(S.interests.a)) S.snap.int = S.interests.a.slice(); S.interests = { i: 0, a: [] }; save(); go('interests'); },
   intans(v) {
-    S.interests.a[S.interests.i] = Number(v); haptic('sel'); save(); render();
+    const at = S.interests.i; S.interests.a[at] = Number(v); haptic('sel'); save(); render();
     setTimeout(() => {
-      if (S.route.name !== 'interests') return;
-      if (S.interests.i + 1 < IQ.length) { S.interests.i++; save(); render(); }
-      else { const lv = level(); S.xp += 40; S.coins += 30; markActive(); haptic('ok'); go('intres', {}, { replace: true }); setTimeout(() => { confetti(); toast('+40 опыта · +30 коинов', 'coin'); }, 200); lvlUp(lv); }
-    }, 240);
+      if (S.route.name !== 'interests' || S.interests.i !== at) return;
+      if (at + 1 < IQ.length) { S.interests.i++; navDir = 'fwd'; save(); render(); }
+      else { delete S.snap.int; markActive(); haptic('ok'); go('intres', {}, { replace: true }); if (rewardOnce('int', 40, 30, 'тест интересов')) setTimeout(confetti, 200); }
+    }, 260);
   },
-  'redo-vibe'() { S.vibe = { i: 0, a: [], ord: [] }; save(); go('vibe'); },
-  'redo-swipe'() { S.swipe = { i: 0, likes: [], dislikes: [] }; save(); go('swipe'); },
+  'redo-vibe'() { if (vibeDone(S.vibe)) S.snap.vibe = S.vibe.a.slice(); S.vibe = { i: 0, a: [], ord: [] }; save(); go('vibe'); },
+  'redo-swipe'() { if (S.swipe.i >= SW.length) S.snap.swipe = { likes: S.swipe.likes.slice(), dislikes: S.swipe.dislikes.slice() }; S.swipe = { i: 0, likes: [], dislikes: [] }; save(); go('swipe'); },
   paywall(v) { go('paywall', v === 'parent' ? { focus: 'parent' } : {}); },
   paypick(v) { S.payPick = v; haptic('sel'); S.route.p = Object.assign({}, S.route.p, { touched: true }); save(); render(); },
   pay(v) {
@@ -1686,7 +1947,7 @@ const A = {
     else { if (!S.onboarded) demoProfile(); if (v === 'app') home('home'); else { home('home'); go(v); } }
   },
   reset() { sheet(`<p class="h2">Сбросить прогресс?</p><p class="bs mt8" style="color:var(--text-2)">Тесты, профиль, коины и башня начнутся с нуля. Это только в этом браузере.</p><button class="mainbtn mt24" data-a="resetok">Сбросить</button><button class="subbtn" data-a="closesheet">Отмена</button>`); },
-  resetok() { closeSheet(); const th = S.theme; S = fresh(); S.theme = th; save(); lastKey = ''; render(); }
+  resetok() { closeSheet(); const th = S.theme; S = fresh(); S.theme = th; Object.keys(shown).forEach((k) => delete shown[k]); save(); lastKey = ''; render(); }
 };
 
 /* быстрый демо-профиль, чтобы сразу смотреть вкладки */
@@ -1708,10 +1969,16 @@ function closeSheet() { const s = APP.querySelector('.scrim'); if (s) s.remove()
 
 /* делегирование кликов */
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-a]'); if (!b) return;
-  if (b.tagName === 'A') return;
+  const link = e.target.closest('a[href^="http"]');
+  if (link) { if (IN_TG) { e.preventDefault(); try { /^https:\/\/t\.me\//.test(link.href) ? TG.openTelegramLink(link.href) : TG.openLink(link.href); } catch (err) { window.open(link.href, '_blank'); } } return; }
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
   const f = A[b.dataset.a]; if (!f) return;
   e.preventDefault(); f(b.dataset.v);
+});
+/* поиск вузов: обновляем только список, чтобы поле не теряло фокус */
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'uq') return;
+  S.uniQ = e.target.value; save(); const box = document.getElementById('unilist'); if (box) box.innerHTML = uniListHTML();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && (e.target.id === 'ent' || e.target.id === 'code')) { e.preventDefault(); (e.target.id === 'ent' ? A.ent : A.giftok)(); }
@@ -1729,7 +1996,6 @@ if (IN_TG) {
     TG.ready(); TG.expand(); if (TG.disableVerticalSwipes) TG.disableVerticalSwipes();
     TG.onEvent('themeChanged', () => { applyTheme(); render(); });
     TG.BackButton.onClick(goBack);
-    if (!S.onboarded && S.route.name === 'bot') S.route = { name: 'intro', p: {} };
   } catch (e) {}
 }
 applyTheme();
