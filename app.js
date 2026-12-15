@@ -97,6 +97,10 @@ const PRIZES = [
 
 /* ---------------- иконки (линейные, 2 px) ---------------- */
 const P = {
+  bus: '<rect x="4" y="3.5" width="16" height="14" rx="3"/><path d="M4 11h16M8 17.5V20M16 17.5V20"/><circle cx="8" cy="14.3" r=".6"/><circle cx="16" cy="14.3" r=".6"/>',
+  food: '<path d="M4 12h16a8 8 0 0 1-16 0zM9 4c-1 1.5 1 2.5 0 4M13 4c-1 1.5 1 2.5 0 4"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  bed: '<path d="M3 19v-9M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11.5" r="1.8"/>',
   home: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
   bag: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3 12.5h18"/>',
   uni: '<path d="M3 9.5 12 4l9 5.5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20.5h18"/>',
@@ -207,7 +211,7 @@ function fresh() {
     profile: { grade: null, city: null, subjects: [], money: null, ent: null },
     vibe: { i: 0, a: [], ord: [] }, swipe: { i: 0, likes: [], dislikes: [] }, interests: { i: 0, a: [] },
     snap: {}, paid: {},
-    probes: {}, probeRun: null, probeDay: {}, pod: {}, road: {}, custom: [], favs: [], follow: [], umatch: { likes: [], skips: [], done: false }, seen: {},
+    probes: {}, probeRun: null, probeDay: {}, pod: {}, road: {}, proof: {}, custom: [], favs: [], follow: [], umatch: { likes: [], skips: [], done: false }, seen: {},
     xp: 0, coins: 0, floors: 0, careerDir: null, gameDay: {}, gameBest: 0,
     quests: {}, qrun: null, badges: {}, days: {}, prizes: {}, compared: false, rankBefore: null,
     pro: false, proPlan: null, notify: null, daily: {}, chat: [], dirFilter: null, uniTab: 'for', uniCity: null, uniQ: '',
@@ -219,6 +223,7 @@ try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || 'null')
 /* миграция старых сохранений: всё, что уже сделано, считаем оплаченным — награда выдаётся один раз */
 if (!S.paid || typeof S.paid !== 'object') S.paid = {};
 if (!S.snap || typeof S.snap !== 'object') S.snap = {};
+if (!S.proof || typeof S.proof !== 'object') S.proof = {};
 if (S.v !== 3) { Object.keys(S.road || {}).forEach((id) => { S.paid['road:' + id] = 1; }); if (S.onboarded) S.paid.start = 1; S.probeRun = null; S.v = 3; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
@@ -733,12 +738,59 @@ function roadItems(grade) {
   if (String(grade) === '9') { const top = dirRank().slice(0, 2).map((d) => d.id); return all.filter((t) => !t.direction || top.includes(t.direction)); }
   return all;
 }
+/* Шаги «Моего пути» (16.12, основатель: «тыкаю галочку — коины даются, а сделал ли — не проверяет»).
+   1) Что видно в самом приложении — засчитываем сами по факту: тесты, балл пробника, шортлист.
+   2) Дела вне приложения — сдаёшь отчёт: что сделал и что понял (+ фото по желанию). Пустой отчёт и копипаст не принимаем,
+      больше 3 шагов в день не засчитываем. Без отчёта — ни опыта, ни коинов. */
+const testsDone = () => vibeDone({ a: vibeA() }) && swipeS().likes.length + swipeS().dislikes.length >= SW.length && interestsDone();
+const ROAD_AUTO = {
+  r9_gen_1: { ok: testsDone, how: 'Засчитаем сами, когда пройдёшь все 3 теста', a: 'tab', v: 'path', go: 'Пройди тесты внизу «Моего пути»' },
+  r10_1: { ok: () => !!S.profile.pair, how: 'Засчитаем, когда выберешь пару в грант-радаре', a: 'radar', go: 'Выбери пару предметов в грант-радаре' },
+  r10_2: { ok: () => Number(S.profile.ent) > 0, how: 'Засчитаем, когда вобьёшь балл пробника', a: 'radar', go: 'Вбей балл пробника в грант-радаре' },
+  r10_3: { ok: () => S.favs.length >= 5, how: 'Засчитаем, когда в шортлисте будет 5+ вузов', a: 'tab', v: 'unis', go: 'Добавь вузы в шортлист' },
+  r11_3: { ok: () => arr(S.entHist).length >= 3, how: 'Засчитаем после 3 пробников в грант-радаре', a: 'radar', go: 'Вбивай каждый пробник в грант-радар' }
+};
+const ROAD_DAY_MAX = 3;
+const proofsToday = () => Object.values(S.proof).filter((x) => x && x.d === today()).length;
+function roadTask(id) { let t; ['9', '10', '11'].forEach((k) => { t = t || arr(ROAD[k]).find((x) => x.id === id); }); return t || S.custom.find((x) => x.id === id); }
 function roadList(list, limit) {
   if (limit) list = list.filter((t) => !S.road[t.id]).slice(0, limit);
   const firstOpen = list.findIndex((t) => !S.road[t.id]);
-  return `<div class="road">${list.map((t, i) => { const done = !!S.road[t.id]; return `<div class="rs ${done ? 'done' : i === firstOpen ? 'now' : ''}"><span class="dot">${ic('check', 3)}</span>
-    <div class="rc"><div class="grow"><p class="lbl">${escc(t.title)}</p>${t.desc ? `<p class="bs mt4">${escc(t.desc)}</p>` : ''}<p class="cap mt8">${escc(t.when || '')}${clean(t.when) ? ' · ' : ''}${S.paid['road:' + t.id] ? (done ? 'сделано' : 'награда уже получена') : `+${t.xp || 10} опыта · +15 коинов`}</p></div>
-    <button class="chk" data-a="road" data-v="${t.id}" aria-label="${done ? 'Отметить невыполненным' : 'Отметить выполненным'}"><i>${ic('check', 3)}</i></button></div></div>`; }).join('') || '<p class="empty">Здесь пока пусто.</p>'}</div>`;
+  return `<div class="road">${list.map((t, i) => { const done = !!S.road[t.id], au = ROAD_AUTO[t.id], pr = S.proof[t.id];
+    const rew = S.paid['road:' + t.id] ? (done ? (pr ? 'сдано · в карьерном паспорте' : 'сделано') : 'награда уже получена') : `+${t.xp || 10} опыта · +15 коинов${au ? '' : ' · +10 за фото'}`;
+    return `<div class="rs ${done ? 'done' : i === firstOpen ? 'now' : ''}"><span class="dot">${ic('check', 3)}</span>
+    <div class="rc"><div class="grow"><p class="lbl">${escc(t.title)}</p>${t.desc ? `<p class="bs mt4">${escc(t.desc)}</p>` : ''}<p class="cap mt8">${escc(t.when || '')}${clean(t.when) ? ' · ' : ''}${rew}</p>
+      ${!done ? `<button class="rsub ${au && !au.ok() ? 'auto' : ''}" data-a="road" data-v="${t.id}">${au ? (au.ok() ? `${ic('check', 3)}<span>Готово — забрать награду</span>` : `${ic('bolt', 2.5)}<span>${esc(au.how)}</span>`) : `${ic('check', 3)}<span>Сдать шаг</span>`}</button>` : pr ? `<button class="textbtn sm mt8" data-a="road" data-v="${t.id}">Мой отчёт</button>` : ''}</div>
+    ${done ? `<span class="chk" aria-label="Сделано"><i>${ic('check', 3)}</i></span>` : ''}</div></div>`; }).join('') || '<p class="empty">Здесь пока пусто.</p>'}</div>`;
+}
+/* отчёт по шагу: проверки на «отписку» */
+const words = (x) => String(x || '').trim().split(/\s+/).filter((w) => /[a-zа-яёәғқңөұүһі0-9]{2,}/i.test(w)).length;
+function proofIssue(what, learn) {
+  const w = String(what || '').trim(), l = String(learn || '').trim();
+  if (words(w) < 5) return 'Расскажи, что сделал, хотя бы в 5 словах';
+  if (words(l) < 3) return 'Что понял про себя — хотя бы 3 слова';
+  if (/(.)\1{4,}/.test(w + l)) return 'Похоже на набор букв — напиши по-человечески';
+  if (w.toLowerCase() === l.toLowerCase()) return 'Ответы одинаковые — это два разных вопроса';
+  if (Object.values(S.proof).some((x) => x && x.what && x.what.trim().toLowerCase() === w.toLowerCase())) return 'Этот текст уже был в другом шаге — опиши именно этот';
+  return '';
+}
+function proofSheet(t) {
+  const pr = S.proof[t.id];
+  if (pr) return sheet(`<p class="cap">Мой отчёт · ${esc(fmtDate(pr.d))}</p><p class="h3 mt4">${escc(t.title)}</p>
+    ${pr.img ? `<img class="pfimg mt12" src="${pr.img}" alt="Фото к шагу">` : ''}
+    <p class="cap mt12">Что сделал</p><p class="bs mt4">${esc(pr.what)}</p><p class="cap mt12">Что понял</p><p class="bs mt4">${esc(pr.learn)}</p>
+    <button class="textbtn sm mt16" data-a="unroad" data-v="${t.id}">Снять отметку</button><p class="cap mt4">Награду второй раз не дадим — так честно для всех.</p>`);
+  sheet(`<p class="cap">Сдать шаг</p><p class="h3 mt4">${escc(t.title)}</p>
+    <p class="bs mt8" style="color:var(--text-2)">Галочку просто так не ставим. Пара строк — и забирай награду. Отчёт ляжет в карьерный паспорт: в 11 классе из него соберёшь мотивационное письмо.</p>
+    <label class="cap mt16" for="pf-what" style="display:block">Что ты сделал?</label><textarea id="pf-what" class="pfin mt4" rows="3" maxlength="600" placeholder="Где был, что делал, сколько времени ушло"></textarea>
+    <label class="cap mt12" for="pf-learn" style="display:block">Что понял про себя?</label><textarea id="pf-learn" class="pfin mt4" rows="2" maxlength="400" placeholder="Зашло или нет? Что удивило? Хочешь ещё?"></textarea>
+    <label class="pfphoto mt12" for="pf-img">${ic('share', 2)}<span><b>Фото или скрин</b> — по желанию, +10 коинов</span><input id="pf-img" type="file" accept="image/*" hidden></label>
+    <img id="pf-prev" class="pfimg mt8" alt="" hidden>
+    <p class="cap mt8">Фото видишь только ты. Лицо не нужно — подойдёт сертификат, результат, место.</p>
+    <p class="pferr mt8" id="pf-err" aria-live="polite"></p>
+    <button class="mainbtn mt12" data-a="proof" data-v="${t.id}" id="pf-go" disabled>Сдать шаг</button>`);
+  const f = document.getElementById('pf-img');
+  if (f) f.addEventListener('change', () => { const file = f.files && f.files[0]; if (!file) return; const rd = new FileReader(); rd.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 480 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); const url = cv.toDataURL('image/jpeg', 0.7), pv = document.getElementById('pf-prev'); if (pv) { pv.src = url; pv.hidden = false; pv.dataset.url = url; } }; im.src = rd.result; }; rd.readAsDataURL(file); });
 }
 function newsItem(n) {
   const u = byId(UNIS, n.uni) || {};
@@ -1206,9 +1258,9 @@ TABS.unis = () => {
 TABS.path = () => {
   const a = myArch(), g = S.roadGrade || S.profile.grade || '10', l = accLevel();
   const xpIn = S.xp % 100;
-  const passport = Object.keys(S.road).map((id) => { for (const k of ['9', '10', '11']) { const t = arr(ROAD[k]).find((x) => x.id === id); if (t) return clean(t.title); } const c = S.custom.find((x) => x.id === id); return c ? c.title : null; }).filter(Boolean)
-    .concat(Object.keys(S.probes).map((id) => 'Проба: ' + ((byId(PROBES, id) || {}).title || id)))
-    .concat(questList().filter(questDone).map((q) => 'Квест: ' + q.title));
+  const passport = Object.keys(S.road).map((id) => { const t = roadTask(id); return t ? { t: clean(t.title), id, pr: S.proof[id] } : null; }).filter(Boolean)
+    .concat(Object.keys(S.probes).map((id) => ({ t: 'Проба: ' + ((byId(PROBES, id) || {}).title || id) })))
+    .concat(questList().filter(questDone).map((q) => ({ t: 'Квест: ' + q.title })));
   const tests = [
     ['Вайб-тест', VQ.length + ' ситуаций', vibeDone({ a: vibeA() }), 'redo-vibe'],
     ['Свайпы занятий', SW.length + ' карточек', swipeS().likes.length + swipeS().dislikes.length >= SW.length, 'redo-swipe'],
@@ -1227,7 +1279,7 @@ TABS.path = () => {
       <div class="mt16">${roadList(roadItems(g))}</div>
       ${S.custom.length ? `<p class="sec"><span class="h3">Мои события</span></p>${roadList(S.custom)}` : ''}
       <p class="sec"><span class="h3">Карьерный паспорт</span><span class="cap">${passport.length}</span></p>
-      ${passport.length ? `<div class="stack">${passport.map((x) => `<div class="list-item"><span class="num">${ic('check', 2.5)}</span><span class="bs grow">${esc(x)}</span></div>`).join('')}</div>` : `<div class="card"><p class="bs">Тут соберётся всё, что ты реально сделал: пробы, квесты, курсы, олимпиады. В 11 классе пригодится для мотивационных писем.</p></div>`}
+      ${passport.length ? `<div class="stack">${passport.map((x) => `<${x.pr ? `button data-a="road" data-v="${x.id}"` : 'div'} class="list-item" style="text-align:left">${x.pr && x.pr.img ? `<img class="pfthumb" src="${x.pr.img}" alt="">` : `<span class="num">${ic('check', 2.5)}</span>`}<span class="grow"><span class="bs" style="display:block">${esc(x.t)}</span>${x.pr ? `<span class="cap pfline">«${esc(x.pr.learn)}»</span>` : ''}</span>${x.pr ? `<span class="chev">${ic('chev')}</span>` : ''}</${x.pr ? 'button' : 'div'}>`).join('')}</div>` : `<div class="card"><p class="bs">Тут соберётся всё, что ты реально сделал: пробы, квесты, курсы, олимпиады. В 11 классе пригодится для мотивационных писем.</p></div>`}
       <p class="sec"><span class="h3">Тесты</span><span class="row" style="gap:8px"><span class="cap">точность: ${ACC[l].name}</span>${accBars(l)}</span></p>
       <div class="stack">${tests.map(([n, d, done, act]) => `<button class="list-item" data-a="${act}"><span class="num">${done ? ic('check', 2.5) : ic('play')}</span><span class="grow"><span class="lbl" style="display:block">${n}</span><span class="cap" style="display:block;margin-top:2px">${done ? 'Пройден · можно заново' : d}</span></span><span class="chev">${ic('chev')}</span></button>`).join('')}</div>
       <p class="sec"><span class="h3">Для родителей</span></p>
@@ -1440,17 +1492,31 @@ SCREENS.digest = {
 SCREENS.compare = {
   render() {
     const us = S.favs.slice(0, 2).map((id) => byId(UNIS, id)).filter(Boolean);
-    if (us.length < 2) return { back: true, html: '<p class="empty">Добавь в шортлист хотя бы 2 вуза</p>' };
+    if (us.length < 2) return { back: true, html: '<p class="empty">Закинь в шортлист хотя бы 2 вуза — и сравним</p>' };
     const ms = us.map(uniMatch);
-    const row = (n, f) => `<div class="cmp"><span class="cap">${n}</span><b>${f(us[0], ms[0])}</b><b>${f(us[1], ms[1])}</b></div>`;
+    /* строка: название сверху, два значения под ним; win — индекс победителя (лаймом) */
+    const row = (n, f, win) => `<div class="c2"><p class="c2l">${n}</p><div class="c2v">${[0, 1].map((i) => `<span class="${win === i ? 'win' : ''}">${f(us[i], ms[i])}</span>`).join('')}</div></div>`;
+    const better = (a, b, hi = true) => a == null || b == null || a === b ? -1 : (hi ? a > b : a < b) ? 0 : 1;
+    const dormP = (u) => { const d = dormOf(u); return d && d.has && d.price ? (Number(d.price.min) || Number(d.price.max)) : null; };
+    const vbar = (v) => `<span class="vb">${[1, 2, 3, 4, 5].map((x) => `<i class="${x <= v ? 'on' : ''}"></i>`).join('')}</span><em>${v || '—'}</em>`;
+    const ch = us.map((u, i) => chance(u, ms[i].dir)), rank = { 'реально': 3, 'на грани': 2, 'пока далеко': 1 };
+    const grp = (t) => `<p class="c2g">${t}</p>`;
     return {
       back: true,
-      html: `<div class="pad {E}"><p class="h1">Сравнение</p>
-        <div class="cmp head mt16"><span></span>${us.map((x) => `<b class="ch">${uniLogo(x)}${esc(x.short || x.name)}</b>`).join('')}</div>
-        <div class="card">${row('Город', (u) => esc(u.city))}${row('Тип', (u) => esc(u.type || '—'))}${row('Цена', (u) => esc(u.price ? u.price.text : '—'))}${row('Общежитие', (u) => LIV ? esc(dormText(dormOf(u)).replace(/^Общага есть · /, '').replace(/^Общага есть$/, 'есть')) : u.dorm ? 'есть' : u.dorm === false ? 'нет' : '—')}${LIV ? row('Жизнь в месяц', (u) => budget(cityOf(u)) || '—') : ''}${row('Гранты', (u) => u.grant ? 'есть' : u.grant === false ? 'нет' : 'уточняем')}
-          ${row('Вайб для тебя', (u, m) => vibeWord(m.vibe))}${row('Шанс на грант', (u, m) => { const c = chance(u, m.dir); return c ? c.w : 'введи балл'; })}
-          ${VIBE7.map(([k, n]) => row(n, (u) => `${(u.vibe && u.vibe[k]) || '—'} / 5`)).join('')}</div>
-        <p class="note mt12">Цифры — с годом и источником в карточке вуза. Шанс — оценка, а не гарантия.</p></div>`
+      html: `<div class="pad {E}"><p class="h1">Баттл вузов</p><p class="bs mt8" style="color:var(--text-2)">Лаймом — кто сильнее в строке. Решаешь всё равно ты.</p>
+        <div class="c2head mt16">${us.map((x) => `<div class="ch">${uniLogo(x)}<b>${esc(x.short || x.name)}</b><span class="cap">${esc(x.city)} · ${esc(x.type || '')}</span></div>`).join('<span class="vs">vs</span>')}</div>
+        <div class="card mt12">
+          ${grp('Для тебя')}
+          ${row('Вайб', (u, m) => vibeWord(m.vibe), better({ 'высокий': 3, 'средний': 2, 'низкий': 1 }[vibeWord(ms[0].vibe)], { 'высокий': 3, 'средний': 2, 'низкий': 1 }[vibeWord(ms[1].vibe)]))}
+          ${row('Шанс на грант', (u, m, i) => { const c = chance(u, m.dir); return c ? c.w : 'вбей балл'; }, better(ch[0] && rank[ch[0].w], ch[1] && rank[ch[1].w]))}
+          ${row('Госгранты', (u) => u.grant ? 'есть' : u.grant === false ? 'нет' : 'уточняем')}
+          ${grp('Деньги и быт')}
+          ${row('Учёба в год', (u) => esc(u.price ? u.price.text : 'уточняем'))}
+          ${row('Общага', (u) => esc(dormShort(dormOf(u))), better(dormP(us[0]), dormP(us[1]), false))}
+          ${LIV ? row('Жизнь в месяц', (u) => esc(kbudget(cityOf(u)))) : ''}
+          ${grp('Вайб вуза · 1–5')}
+          ${VIBE7.map(([k, n]) => row(n, (u) => vbar((u.vibe && u.vibe[k]) || 0), better(us[0].vibe && us[0].vibe[k], us[1].vibe && us[1].vibe[k]))).join('')}</div>
+        <p class="note mt12">Цифры — с годом и источником в карточке вуза. Шанс — оценка, а не гарантия. Оценки вайба предварительные: уточняем по отзывам студентов.</p></div>`
     };
   }
 };
@@ -1458,15 +1524,69 @@ SCREENS.compare = {
 /* Грант-радар: Free — 3 вуза и «не хватает N баллов», Pro — все вузы с парой предметов, «что если», динамика пробников.
    Показываем только после балла пробника (решение основателя). Это оценка по прошлым годам, а не гарантия */
 const radarScore = () => Math.min(140, (Number(S.profile.ent) || 0) + (S.pro ? (S.radarPlus || 0) : 0));
+/* числа покороче: 114 000 → 114 тыс., 184 500 → 184,5 тыс. — читается с первого взгляда */
+const kt = (n) => { n = Number(n) || 0; if (n < 1000) return String(n); const k = Math.round(n / 100) / 10; return String(k).replace('.', ',') + ' тыс.'; };
+const krng = (a, b) => a && b && a !== b ? `${String(Math.round(a / 100) / 10).replace('.', ',')}–${kt(b)}` : kt(a || b);
+const firstSent = (s) => { s = clean(s); const m = s.match(/^.{20,}?[.!?](\s|$)/); return m ? m[0].trim() : s; };
+const srcA = (x) => x && x.source ? `<a href="${esc(x.source)}" target="_blank" rel="noopener">${x.year ? esc(x.year) + ' · ' : ''}${esc(host(x.source))}</a>` : '';
+/* «текст покороче + подробнее»: короткое поле автора, а полный текст с источником — по тапу */
+function moreText(short, full, src) {
+  const s = clean(short), f = clean(full);
+  if (!s || s === f) return `${f ? `<p class="bs">${esc(f)}</p>` : ''}${src ? `<p class="src mt8">${src}</p>` : ''}`;
+  return `<p class="bs">${esc(s)}</p><details class="more mt4"><summary class="textbtn sm">Подробнее</summary><p class="cap mt4">${esc(f)}</p>${src ? `<p class="src mt4">${src}</p>` : ''}</details>`;
+}
+
+/* Радар: центр — ты, кольца — «реально», «на грани», «пока далеко». Луч крутится, точка вспыхивает, когда он проходит */
+const RAD = { c: 150, r1: 44, r2: 92, r3: 136 };
+function radarPos(d) {
+  if (d >= 5) return RAD.r1 - Math.min(d - 5, 30) / 30 * 26 - 4;
+  if (d >= -5) return RAD.r1 + 6 + (5 - d) / 10 * (RAD.r2 - RAD.r1 - 12);
+  return RAD.r2 + 8 + Math.min(-d - 5, 40) / 40 * (RAD.r3 - RAD.r2 - 16);
+}
+function radarSVG(labeled, ghosts, score) {
+  const n = labeled.length, T = 4.2, blips = [];
+  const put = (r, i, k, lab) => {
+    const d = score - r.last.general, rr = radarPos(d), z = zone(d).cls;
+    const ang = lab ? -60 + i * (360 / Math.max(n, 1)) + (n === 1 ? 0 : 0) : (i * 137.5 + 23) % 360;
+    const a = ang * Math.PI / 180, x = RAD.c + rr * Math.cos(a), y = RAD.c + rr * Math.sin(a);
+    const delay = (((ang + 90) % 360 + 360) % 360) / 360 * T;
+    if (!lab) return `<circle class="rb ghost" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" style="animation-delay:${delay.toFixed(2)}s"/>`;
+    const right = Math.cos(a) >= -0.2, name = esc(r.u.short || r.u.name);
+    return `<g class="rbl ${z}" data-a="uni" data-v="${r.u.id}" role="button" aria-label="${name}: ${zone(d).w}"><circle class="rping" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" style="animation-delay:${delay.toFixed(2)}s"/><circle class="rb" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" style="animation-delay:${delay.toFixed(2)}s"/>
+      <text x="${(x + (right ? 11 : -11)).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${right ? 'start' : 'end'}">${name}</text></g>`;
+  };
+  labeled.forEach((r, i) => blips.push(put(r, i, n, true)));
+  ghosts.forEach((r, i) => blips.unshift(put(r, i, ghosts.length, false)));
+  const wedge = Array.from({ length: 14 }, (_, i) => { const a0 = (-90 - i * 4) * Math.PI / 180, a1 = (-90 - (i + 1) * 4) * Math.PI / 180, R = RAD.r3;
+    return `<path d="M150 150 L${(150 + R * Math.cos(a0)).toFixed(1)} ${(150 + R * Math.sin(a0)).toFixed(1)} A${R} ${R} 0 0 0 ${(150 + R * Math.cos(a1)).toFixed(1)} ${(150 + R * Math.sin(a1)).toFixed(1)} Z" fill="#D4FF00" fill-opacity="${(0.34 * (1 - i / 14)).toFixed(3)}"/>`; }).join('');
+  return `<svg class="radar" viewBox="0 0 300 300" aria-hidden="false" role="img" aria-label="Грант-радар: твои вузы по удалённости от гранта">
+    <circle cx="150" cy="150" r="${RAD.r3}" class="rz far"/><circle cx="150" cy="150" r="${RAD.r2}" class="rz mid"/><circle cx="150" cy="150" r="${RAD.r1}" class="rz ok"/>
+    <path d="M150 ${150 - RAD.r3}V${150 + RAD.r3}M${150 - RAD.r3} 150H${150 + RAD.r3}" class="rx"/>
+    <text class="rl" x="150" y="${150 - RAD.r1 + 12}">реально</text><text class="rl" x="150" y="${150 - RAD.r2 + 12}">на грани</text><text class="rl" x="150" y="${150 - RAD.r3 + 12}">пока далеко</text>
+    <g class="rsweep" style="animation-duration:${T}s">${wedge}<path d="M150 150V${150 - RAD.r3}" stroke="#D4FF00" stroke-width="2"/></g>
+    ${blips.join('')}
+    <circle cx="150" cy="150" r="21" class="rme"/><text class="rmev" x="150" y="155">${esc(score)}</text></svg>`;
+}
+function radarCard() {
+  const score = radarScore(), f = radarFree(), ghosts = f.all.filter((r) => !f.rows.includes(r)).slice(0, 18);
+  const lab = S.pro ? f.rows.concat(f.all.filter((r) => !f.rows.includes(r) && S.follow.concat(S.favs).includes(r.u.id))).slice(0, 6) : f.rows;
+  const c = { ok: 0, mid: 0, far: 0 }; f.rows.forEach((r) => { c[zone(score - r.last.general).cls]++; });
+  const line = [c.ok && `<span class="rk ok">${c.ok} — реально</span>`, c.mid && `<span class="rk mid">${c.mid} — на грани</span>`, c.far && `<span class="rk far">${c.far} — пока далеко</span>`].filter(Boolean).join('');
+  return `<div class="radarcard"><div class="radarwrap">${radarSVG(lab, S.pro ? [] : ghosts, score)}</div>
+    <div class="rkeys">${line}</div>${!S.pro && ghosts.length ? `<p class="rghost">Серые точки — ещё ${f.all.length - f.rows.length} ${plural(f.all.length - f.rows.length, 'программа', 'программы', 'программ')} с твоими предметами. Видно в Pro</p>` : ''}</div>`;
+}
 function radarRowHTML(r, score, pro) {
   const d = score - r.last.general, z = zone(d), thr = grThreshold(r.u, r.g), low = thr && thr.total && score < thr.total;
-  return `<button class="rrow" data-a="uni" data-v="${r.u.id}">${uniLogo(r.u)}<span class="grow"><span class="lbl" style="display:block">${esc(r.u.short || r.u.name)}</span>
-    <span class="cap" style="display:block;margin-top:2px">${esc(r.g.code)} · ${esc(r.g.name)}</span>
-    <span class="cap" style="display:block;margin-top:2px">Минимум на грант в ${esc(r.last.year)}: <b>${esc(r.last.general)}</b>${pro && r.hist.length > 1 ? ' · ' + r.hist.slice(1, 3).map((h) => `${esc(h.year)}: ${esc(h.general)}${host(h.source || '') !== host(r.last.source || '') ? '*' : ''}`).join(' · ') : ''}</span>
-    ${low ? `<span class="cap warn" style="display:block;margin-top:2px">Ниже порога для поступления — ${esc(thr.total)}</span>` : ''}
-    ${r.last.note ? `<span class="cap" style="display:block;margin-top:2px">${escc(r.last.note)}</span>` : ''}
-    <span class="src" style="display:block;margin-top:2px">Общий конкурс · ${esc(host(r.last.source || ''))}${r.last.grants ? ` · грантов: ${esc(r.last.grants)}` : ''}</span></span>
-    <span class="zone ${z.cls}"><b>${z.w}</b><span>${d >= 0 ? 'запас ' + d : 'не хватает ' + (-d)}</span></span></button>`;
+  const pct = (v) => Math.max(2, Math.min(100, v / 140 * 100)).toFixed(1);
+  const hist = pro && r.hist.length > 1 ? ' · раньше: ' + r.hist.slice(1, 3).map((h) => `${esc(h.general)} (${esc(h.year)})${host(h.source || '') !== host(r.last.source || '') ? '*' : ''}`).join(', ') : '';
+  return `<button class="rrow ${z.cls}" data-a="uni" data-v="${r.u.id}">
+    <span class="rtop">${uniLogo(r.u)}<span class="grow"><span class="lbl" style="display:block">${esc(r.u.short || r.u.name)}</span><span class="cap rprog">${esc(r.g.name)}</span></span>
+      <span class="rgap"><b>${d >= 0 ? '+' + d : '−' + (-d)}</b><span>${d >= 0 ? 'запас' : 'до гранта'}</span></span></span>
+    <span class="rbar"><i style="width:${pct(score)}%"></i><em style="left:${pct(r.last.general)}%"></em></span>
+    <span class="rmeta"><span>ты <b>${esc(score)}</b></span><span>минимум на грант в ${esc(r.last.year)} — <b>${esc(r.last.general)}</b></span></span>
+    ${low ? `<span class="cap warn">Сначала добери порог для поступления — ${esc(thr.total)}</span>` : ''}
+    ${r.last.note ? `<span class="cap">${escc(r.last.note)}</span>` : ''}
+    <span class="src">${esc(r.g.code)} · общий конкурс${r.last.grants ? ` · грантов: ${esc(r.last.grants)}` : ''}${hist} · ${esc(host(r.last.source || ''))}</span></button>`;
 }
 function radarFree() {
   const rows = grRows(myPair()), mine = myUnis(), score = radarScore(), near = (r) => Math.abs(score - r.last.general);
@@ -1478,45 +1598,60 @@ function radarLists() {
   const score = radarScore(), f = radarFree(), pair = myPair();
   const rest = f.all.filter((r) => !f.rows.includes(r));
   const head = (t, c) => `<p class="sec"><span class="h3">${t}</span>${c ? `<span class="cap">${c}</span>` : ''}</p>`;
-  let html = head(f.mine ? 'Твои вузы' : 'Ближе всего к твоему баллу') + `<div class="stack">${f.rows.map((r) => radarRowHTML(r, score, S.pro)).join('')}</div>`;
-  if (!f.mine) html += '<p class="cap mt8">Добавь вузы в шортлист — радар покажет их первыми.</p>';
+  let html = head(f.mine ? 'Твои вузы на радаре' : 'Ближе всего к твоему баллу') + `<div class="stack">${f.rows.map((r) => radarRowHTML(r, score, S.pro)).join('')}</div>`;
+  if (!f.mine) html += '<p class="cap mt8">Закинь вузы в шортлист — радар будет ловить их первыми.</p>';
   if (!rest.length) return html;
-  const star = S.pro && f.all.some((r) => r.hist.some((h) => host(h.source || '') !== host(r.last.source || ''))) ? '<p class="cap mt8">* Прошлый год — по другому источнику: сравнивать годы напрямую нельзя.</p>' : '';
-  if (S.pro) return html + head('Все вузы с этой парой', rest.length) + `<div class="stack">${rest.sort((a, b) => b.last.general - a.last.general).map((r) => radarRowHTML(r, score, true)).join('')}</div>` + star;
+  const star = S.pro && f.all.some((r) => r.hist.some((h) => host(h.source || '') !== host(r.last.source || ''))) ? '<p class="cap mt8">* Прошлый год — из другого источника, сравнивать годы в лоб нельзя.</p>' : '';
+  if (S.pro) return html + head('Все вузы с этими предметами', rest.length) + `<div class="stack">${rest.sort((a, b) => b.last.general - a.last.general).map((r) => radarRowHTML(r, score, true)).join('')}</div>` + star;
   return html + `<button class="lockcard mt12" data-a="radarpro" data-v="all"><span class="blurnames">${rest.slice(0, 8).map((r) => esc(r.u.short || r.u.name)).join(' · ')}</span>
-    <span class="lockover">${ic('lock')}<b>Ещё ${rest.length} ${plural(rest.length, 'программа', 'программы', 'программ')} с парой «${esc(pairName(pair))}»</b><span>Все вузы, минимумы прошлых лет и «что если» — в Pro</span></span></button>`;
+    <span class="lockover">${ic('lock')}<b>Ещё ${rest.length} ${plural(rest.length, 'программа', 'программы', 'программ')} на радаре</b><span>Все вузы с парой «${esc(pairName(pair))}», баллы прошлых лет и «а если поднажать» — в Pro</span></span></button>`;
 }
-const plusText = () => { const p = S.radarPlus || 0, e = Number(S.profile.ent) || 0; return p ? `${e} + ${p} = <b>${radarScore()}</b> — шансы ниже пересчитаны` : 'Двигай: сколько баллов добавишь к ЕНТ'; };
+const plusText = () => { const p = S.radarPlus || 0, e = Number(S.profile.ent) || 0; return p ? `${e} + ${p} = <b>${radarScore()}</b> — радар уже пересканил` : 'Двигай ползунок: сколько баллов докинешь к профильным'; };
 function radarSummary() {
   const f = radarFree(), score = radarScore(); if (!f.rows.length) return 'Где у тебя реальные шансы';
   const c = { ok: 0, mid: 0, far: 0 }; f.rows.forEach((r) => { c[zone(score - r.last.general).cls]++; });
   return [c.ok && `реально: ${c.ok}`, c.mid && `на грани: ${c.mid}`, c.far && `далеко: ${c.far}`].filter(Boolean).join(' · ');
 }
-const radarHero = () => `<button class="hero row" style="width:100%;text-align:left" data-a="radar"><span class="grow"><span class="cap" style="display:block">Грант-радар · твой балл ${esc(S.profile.ent)}</span><span class="h3" style="display:block;margin-top:4px">${cap1(radarSummary())}</span><span class="cap" style="display:block;margin-top:4px">Сколько не хватает до гранта в твоих вузах</span></span>${ic('chev')}</button>`;
-const ruleHTML = (r) => `<p class="bs">${escc(r.text)}${r.source ? ` <a class="src" href="${esc(r.source)}" target="_blank" rel="noopener">${esc(r.year || '')} · ${esc(host(r.source))}</a>` : ''}</p>`;
+const radarHero = () => `<button class="hero row" style="width:100%;text-align:left" data-a="radar"><span class="grow"><span class="cap" style="display:block">Грант-радар · твой балл ${esc(S.profile.ent)}</span><span class="h3" style="display:block;margin-top:4px">${cap1(radarSummary())}</span><span class="cap" style="display:block;margin-top:4px">Сколько баллов не хватает до гранта в твоих вузах</span></span>${ic('chev')}</button>`;
+/* правила гранта — карточки-свайпы, как сторис: крючок, суть, «подробнее» */
+const rulesSorted = () => arr(GR && GR.rules).map((r, i) => ({ r, o: r.ord || 100 + i })).sort((a, b) => a.o - b.o).map((x) => x.r);
+/* без крючка автора: заголовок — первая фраза, текст — остальное */
+const restSent = (s) => clean(s).slice(firstSent(s).length).trim();
+const ruleBody = (r) => r.title ? moreText(r.short || '', r.text, srcA(r)) : moreText('', restSent(r.text) || '', srcA(r));
+const ruleCard = (r, i) => `<div class="fcard ${i === 0 ? 'lime' : ''}"><span class="fnum">${String(i + 1).padStart(2, '0')}</span><p class="ftitle">${esc(clean(r.title) || firstSent(r.text))}</p>${ruleBody(r)}</div>`;
+function thrHTML(score) {
+  const ts = arr(GR && GR.thresholds); if (!ts.length) return '';
+  const pct = (v) => Math.max(0, Math.min(100, v)).toFixed(1); /* шкала 0–100: все пороги до 90, выше — «ты» у края */
+  const marks = [...new Set(ts.map((t) => t.total))].sort((a, b) => a - b);
+  return `<p class="sec"><span class="h3">Сколько надо, чтобы вообще поступить</span></p>
+    <div class="card"><div class="tscale"><span class="tend">0</span><span class="tend r">100+</span>${marks.map((v) => `<i class="${score && score >= v ? 'on' : ''}" style="left:${pct(v)}%"></i>`).join('')}${score ? `<b style="left:${pct(score)}%"><span>ты ${esc(score)}</span></b>` : ''}</div>
+    <p class="cap mt8">${score ? 'Лаймовые пороги ты уже перепрыгнул. Это минимум для поступления — для гранта нужно больше.' : 'Это минимум для поступления, а не для гранта. Вбей балл — подсветим, что уже проходишь.'}</p>
+    <div class="stack mt12" style="gap:2px">${ts.map((t) => { const ok = score && score >= t.total; return `<div class="trw ${ok ? 'ok' : ''}"><span class="tnum">${esc(t.total)}</span><span class="grow"><span class="lbl" style="display:block">${esc(clean(t.short) || clean(t.label).replace(/^Порог для /, ''))}</span>${moreText(t.tip || '', t.note || '', srcA(t))}</span></div>`; }).join('')}</div></div>`;
+}
 SCREENS.radar = {
   render() {
     const ent = Number(S.profile.ent) || 0, pairs = grPairs(), pair = myPair(), h = arr(S.entHist).slice(-8);
-    if (!GR || !pairs.length) return { back: true, html: `<div class="pad {E}"><p class="h1">Грант-радар</p><div class="card mt16"><p class="bs">Собираем минимальные баллы по грантам — скоро здесь появятся все вузы.</p></div></div>` };
-    const maxH = Math.max(...h.map((x) => x.v), 1);
+    if (!GR || !pairs.length) return { back: true, html: `<div class="pad {E}"><p class="h1">Грант-радар</p><div class="card mt16"><p class="bs">Собираем минимальные баллы по грантам — скоро радар поймает все вузы.</p></div></div>` };
+    const maxH = Math.max(...h.map((x) => x.v), 1), rules = rulesSorted();
     return {
       back: true, key: 'radar',
       html: `<div class="pad {E}"><p class="h1">Грант-радар</p>
-        <p class="bs mt8" style="color:var(--text-2)">Сравниваем твой балл пробника с минимальными баллами, по которым давали гранты в прошлые годы.</p>
-        <div class="hero mt16"><p class="h3">${ent ? 'Твой балл пробника: ' + esc(ent) : 'Введи балл пробного ЕНТ'}</p><p class="bs mt4">${ent ? 'Новый пробник — новый балл: радар пересчитает шансы.' : 'Шансы показываем только по реальному баллу — так честнее.'}</p>
-          <div class="score mt12"><label class="sr" for="ent">Балл пробника из 140</label><input id="ent" inputmode="numeric" maxlength="3" placeholder="из 140" value="${esc(S.profile.ent || '')}"><button data-a="ent">${ent ? 'Обновить' : 'Показать'}</button></div></div>
-        <p class="sec"><span class="h3">Профильные предметы</span></p>
+        <p class="bs mt8" style="color:var(--text-2)">Сканим твои вузы: где твой балл уже тянет на грант, а где надо поднажать.</p>
+        ${ent ? `<div class="mt16">${radarCard()}</div>` : `<div class="radarcard off mt16"><div class="radarwrap">${radarSVG([], [], '?')}</div><p class="rghost">Радар выключен. Вбей балл пробника — и он начнёт сканить.</p></div>`}
+        <div class="hero mt12"><p class="h3">${ent ? 'Твой пробник: ' + esc(ent) : 'Вбей балл пробного ЕНТ'}</p><p class="bs mt4">${ent ? 'Написал новый пробник? Вбивай — радар пересканит.' : 'Без реального балла шансы не считаем. Так честнее.'}</p>
+          <div class="score mt12"><label class="sr" for="ent">Балл пробника из 140</label><input id="ent" inputmode="numeric" maxlength="3" placeholder="из 140" value="${esc(S.profile.ent || '')}"><button data-a="ent">${ent ? 'Обновить' : 'Включить'}</button></div></div>
+        <p class="sec"><span class="h3">Твои профильные</span></p>
         <div class="chips scrollx">${pairs.map((k) => `<button class="chip ${k === pair ? 'on' : ''}" data-a="pair" data-v="${esc(k)}">${esc(pairName(k))}</button>`).join('')}</div>
-        ${ent ? `${S.pro ? `<div class="card mt16"><p class="lbl">Что если подтянуть профильные?</p><label class="sr" for="plus">Сколько баллов добавить</label><input type="range" id="plus" class="range mt12" min="0" max="30" step="1" value="${S.radarPlus || 0}"><p class="cap mt8" id="plusv">${plusText()}</p></div>`
-          : `<div class="lockwrap mt16"><div class="blur card" aria-hidden="true"><p class="lbl">Что если +10 по профильному?</p><p class="bs mt8">Вуз 1: на грани → реально · Вуз 2: далеко → на грани</p></div><button class="lockover2" data-a="radarpro" data-v="whatif">${ic('lock')} «Что если» — в Pro</button></div>`}
+        ${ent ? `${S.pro ? `<div class="card mt16"><p class="lbl">А если поднажать?</p><label class="sr" for="plus">Сколько баллов добавить</label><input type="range" id="plus" class="range mt12" min="0" max="30" step="1" value="${S.radarPlus || 0}"><p class="cap mt8" id="plusv">${plusText()}</p></div>`
+          : `<div class="lockwrap mt16"><div class="blur card" aria-hidden="true"><p class="lbl">А если +10 к профильным?</p><p class="bs mt8">Вуз 1: на грани → реально · Вуз 2: далеко → на грани</p></div><button class="lockover2" data-a="radarpro" data-v="whatif">${ic('lock')} «А если поднажать» — в Pro</button></div>`}
         <div id="radarlist">${radarLists()}</div>
         <p class="sec"><span class="h3">Как растёт твой балл</span></p>
-        ${S.pro ? (h.length > 1 ? `<div class="card"><div class="ehist">${h.map((x) => `<span class="eb"><b>${esc(x.v)}</b><i style="height:${Math.round(x.v / maxH * 100)}%"></i><em>${esc(fmtDate(x.d))}</em></span>`).join('')}</div><p class="cap mt8">${h[h.length - 1].v - h[0].v >= 0 ? '+' : ''}${h[h.length - 1].v - h[0].v} с первого пробника</p></div>` : '<div class="card"><p class="bs">Введи следующий пробник — покажем, как растёшь.</p></div>')
-          : `<div class="lockwrap"><div class="blur card" aria-hidden="true"><div class="ehist">${[78, 84, 83, 91, 97].map((v) => `<span class="eb"><b>${v}</b><i style="height:${v}%"></i><em> </em></span>`).join('')}</div></div><button class="lockover2" data-a="radarpro" data-v="hist">${ic('lock')} Динамика пробников — в Pro</button></div>`}
-        ${S.pro ? '<p class="cap mt8">Напарник напишет в бот, когда опубликуют новые минимальные баллы.</p>' : ''}` : ''}
-        ${arr(GR.rules).length ? `<p class="sec"><span class="h3">Как дают гранты</span></p><div class="card stack" style="gap:10px">${GR.rules.slice(0, 4).map(ruleHTML).join('')}${GR.rules.length > 4 ? `<details class="more"><summary class="textbtn">Ещё ${GR.rules.length - 4} — квоты, сроки, равные баллы</summary><div class="stack mt8" style="gap:10px">${GR.rules.slice(4).map(ruleHTML).join('')}</div></details>` : ''}</div>` : ''}
-        ${arr(GR.thresholds).length ? `<p class="sec"><span class="h3">Пороги для поступления</span></p><div class="card stack" style="gap:8px">${GR.thresholds.map((t) => `<div class="row"><span class="bs grow">${escc(t.label)}${t.note ? `<span class="cap" style="display:block">${escc(t.note)}</span>` : ''}</span><b>${esc(t.total)}</b></div>`).join('')}</div>` : ''}
-        <p class="note mt16">Это оценка, а не гарантия. Минимальный балл каждый год свой: он зависит от числа грантов и конкурса. Минимумы — общий конкурс, без квот; grantkz.com по спискам МНВО. Ошибку пиши в бот.</p></div>`
+        ${S.pro ? (h.length > 1 ? `<div class="card"><div class="ehist">${h.map((x) => `<span class="eb"><b>${esc(x.v)}</b><i style="height:${Math.round(x.v / maxH * 100)}%"></i><em>${esc(fmtDate(x.d))}</em></span>`).join('')}</div><p class="cap mt8">${h[h.length - 1].v - h[0].v >= 0 ? '+' : ''}${h[h.length - 1].v - h[0].v} с первого пробника</p></div>` : '<div class="card"><p class="bs">Напишешь следующий пробник — нарисуем, как растёшь.</p></div>')
+          : `<div class="lockwrap"><div class="blur card" aria-hidden="true"><div class="ehist">${[78, 84, 83, 91, 97].map((v) => `<span class="eb"><b>${v}</b><i style="height:${v}%"></i><em> </em></span>`).join('')}</div></div><button class="lockover2" data-a="radarpro" data-v="hist">${ic('lock')} График пробников — в Pro</button></div>`}
+        ${S.pro ? '<p class="cap mt8">Напарник напишет в бот, как только опубликуют новые минимальные баллы.</p>' : ''}` : ''}
+        ${rules.length ? `<p class="sec"><span class="h3">Как дают гранты</span><span class="cap">листай →</span></p><div class="fcards scrollx">${rules.slice(0, 5).map(ruleCard).join('')}</div>${rules.length > 5 ? `<details class="more mt8"><summary class="textbtn">Ещё ${rules.length - 5} — квоты, сроки, равные баллы</summary><div class="stack mt8">${rules.slice(5).map((r, i) => `<div class="card"><p class="lbl">${esc(clean(r.title) || firstSent(r.text))}</p><div class="mt4">${ruleBody(r)}</div></div>`).join('')}</div></details>` : ''}` : ''}
+        ${thrHTML(ent)}
+        <p class="note mt16">Это оценка, а не гарантия: минимальный балл каждый год свой — он зависит от числа грантов и конкурса. Считаем по общему конкурсу без квот, данные — grantkz.com по спискам МНВО. Нашёл ошибку — пиши в бот.</p></div>`
     };
   }
 };
@@ -1541,6 +1676,23 @@ function dormText(d) {
   const pr = d.price && (d.price.min || d.price.max) ? ` · ${rng(d.price.min, d.price.max, d.price.unit || '₸/мес')}${old}` : ' · цену уточняем';
   return 'Общага есть' + pr;
 }
+function dormShort(d, noUnit) {
+  if (!d || d.has == null) return 'уточняем';
+  if (!d.has) return 'нет';
+  return d.price && (d.price.min || d.price.max) ? krng(d.price.min, d.price.max) + (noUnit ? '\u00a0₸' : '\u00a0₸/мес') + (d.year && Number(d.year) < new Date().getFullYear() ? ` (${d.year})` : '') : 'есть, цену уточняем';
+}
+const kbudget = (c) => c && hasNum(c.total) ? (c.total.estimate ? '≈ ' : '') + krng(c.total.min, c.total.max) + '\u00a0₸' : '—';
+const LIV_IC = { room: 'home', hostel: 'bed', transport: 'bus', food: 'food', mobile: 'phone' };
+const LIV_N = { room: 'Комната', hostel: 'Хостел / койко-место', transport: 'Проезд', food: 'Еда', mobile: 'Связь' };
+/* куда уходят деньги: жильё (от хостела до комнаты), еда, проезд, связь — по середине вилок */
+function moneyBar(c) {
+  const mid = (x) => x ? ((Number(x.min) || 0) + (Number(x.max) || Number(x.min) || 0)) / 2 : 0;
+  const h = [livItem(c, 'hostel'), livItem(c, 'room')].filter(Boolean);
+  const parts = [['Жильё', h.length ? (Math.min(...h.map((x) => x.min || x.max)) + Math.max(...h.map((x) => x.max || x.min))) / 2 : 0, 'a'], ['Еда', mid(livItem(c, 'food')), 'b'], ['Проезд', mid(livItem(c, 'transport')), 'c'], ['Связь', mid(livItem(c, 'mobile')), 'd']].filter((x) => x[1] > 0);
+  const sum = parts.reduce((a, x) => a + x[1], 0); if (!sum) return '';
+  return `<div class="mbar">${parts.map(([n, v, k]) => `<i class="${k}" style="flex:${v.toFixed(0)}"></i>`).join('')}</div>
+    <div class="mleg">${parts.map(([n, v, k]) => `<span><i class="${k}"></i>${n} <b>${Math.round(v / sum * 100)}%</b></span>`).join('')}</div>`;
+}
 function housingHTML(c) {
   const hs = HOUSING.filter((h) => c && h.cities.includes(c.id)); if (!hs.length) return '';
   return hs.map((h) => `<button class="card mt12 row" style="width:100%;text-align:left;gap:12px" data-a="housing" data-v="${h.id}"><span class="num">${ic('home')}</span><span class="grow"><span class="row" style="gap:6px;flex-wrap:wrap"><span class="lbl">${esc(h.name)}</span>${partnerTag(h.sample)}</span><span class="cap" style="display:block;margin-top:2px">${esc(h.text)}</span></span>${ic('chev')}</button>`).join('');
@@ -1548,9 +1700,10 @@ function housingHTML(c) {
 function uniLifeHTML(u) {
   const c = cityOf(u), d = dormOf(u); if (!c && !d) return '';
   return `<p class="sec"><span class="h3">Жизнь в городе</span>${c ? `<span class="cap">${esc(c.name)}</span>` : ''}</p>
-    <div class="card"><p class="lbl">${esc(dormText(d))}</p>${d && d.priority ? `<p class="bs mt4">Кому в первую очередь: ${escc(d.priority)}</p>` : ''}${d && d.note ? `<p class="bs mt4">${escc(d.note)}</p>` : ''}${srcLine(d)}
-      ${budget(c) ? `<div class="life mt12"><span class="cap">Бюджет студента в месяц, без учёбы${c.total.estimate ? ' · оценка' : ''}</span><b>${budget(c)}</b></div>` : ''}
-      ${c ? `<button class="textbtn" data-a="city" data-v="${c.id}">Из чего складывается и калькулятор первого года</button>` : ''}</div>
+    <div class="card"><div class="lifetiles"><div class="lt"><span class="lti">${ic('bed')}</span><span class="cap">Общага</span><b>${esc(dormShort(d, true))}</b>${d && d.has && d.price && (d.price.min || d.price.max) ? '<span class="cap">в месяц</span>' : ''}</div>
+      ${budget(c) ? `<div class="lt"><span class="lti">${ic('bag')}</span><span class="cap">Жизнь${c.total.estimate ? ', оценка' : ''}</span><b>${esc(kbudget(c))}</b><span class="cap">в месяц, без учёбы</span></div>` : ''}</div>
+      ${d && (d.note || d.priority) ? `<details class="more mt8"><summary class="textbtn sm">Что за общага</summary>${d.priority ? `<p class="cap mt4">Кому в первую очередь: ${escc(d.priority)}</p>` : ''}${d.note ? `<p class="cap mt4">${escc(d.note)}</p>` : ''}${srcLine(d)}</details>` : srcLine(d)}
+      ${c ? `<button class="textbtn" data-a="city" data-v="${c.id}">Куда уходят деньги + калькулятор первого года</button>` : ''}</div>
     ${housingHTML(c)}`;
 }
 function firstYear(c) {
@@ -1574,24 +1727,26 @@ SCREENS.city = {
     const cs = LIV_CITIES(); const c = byId(cs, p.id) || cs[0];
     if (!c) return { back: true, html: `<div class="pad {E}"><p class="h1">Переезд</p><div class="card mt16"><p class="bs">Собираем цены на жильё и жизнь в городах — скоро будут здесь.</p></div></div>` };
     const unis = UNIS.filter((u) => cityOf(u) === c);
+    const items = arr(c.items).filter(hasNum);
     return {
       back: true, key: 'city-' + c.id,
-      html: `<div class="pad {E}"><p class="h1">Переезд</p><p class="bs mt8" style="color:var(--text-2)">Сколько стоит жить студенту, кроме платы за учёбу. Цифры — вилки с годом и источником.</p>
+      html: `<div class="pad {E}"><p class="h1">Переезд</p><p class="bs mt8" style="color:var(--text-2)">Сколько реально стоит жить студентом — кроме платы за учёбу.</p>
         <div class="chips scrollx mt12">${cs.map((x) => `<button class="chip ${x === c ? 'on' : ''}" data-a="city" data-v="${x.id}">${esc(x.name)}</button>`).join('')}</div>
-        ${budget(c) ? `<div class="hero mt16"><p class="cap">Бюджет студента в месяц · ${esc(c.name)}</p><p class="chance mt4">${budget(c)}</p>
-          <p class="bs mt8">${c.total.estimate ? 'Это оценка по прожиточному минимуму: точных цен на жильё и еду в городе пока нет.' : 'Без платы за учёбу: жильё, еда, проезд и связь.'}</p>${c.total.note ? `<details class="more mt8"><summary class="textbtn" style="color:#111">Как посчитали</summary><p class="cap mt4">${escc(c.total.note)}</p></details>` : ''}</div>`
-          : `<div class="card mt16"><p class="bs">${c.total && c.total.note ? escc(c.total.note) : 'Бюджет города пока не считаем — мало данных.'}</p></div>`}
-        <p class="sec"><span class="h3">Из чего складывается</span></p>
-        <div class="stack">${arr(c.items).filter(hasNum).map((x) => `<div class="card"><div class="row"><span class="lbl grow">${esc(x.label)}</span><b>${rng(x.min, x.max, x.unit)}</b></div>${x.note ? `<p class="cap mt4">${escc(x.note)}</p>` : ''}${srcLine(x)}</div>`).join('')}</div>
-        ${unis.length ? `<p class="sec"><span class="h3">Общаги вузов</span></p><div class="stack">${unis.map((u) => `<button class="list-item" data-a="uni" data-v="${u.id}">${uniLogo(u)}<span class="grow"><span class="lbl" style="display:block">${esc(u.short || u.name)}</span><span class="cap" style="display:block;margin-top:2px">${esc(dormText(dormOf(u)))}</span></span><span class="chev">${ic('chev')}</span></button>`).join('')}</div>` : ''}
+        ${budget(c) ? `<div class="hero mt16"><p class="cap">${esc(c.name)} · в месяц, без учёбы</p><p class="chance mt4">${kbudget(c)}</p>
+          <p class="bs mt8">${c.total.estimate ? 'Оценка по прожиточному минимуму: точных цен на жильё и еду тут пока нет.' : 'Крыша, еда, проезд и связь. Меньше — если повезёт с общагой.'}</p>${c.total.note ? `<details class="more mt8"><summary class="textbtn sm" style="color:#111">Как посчитали</summary><p class="cap mt4">${escc(c.total.short || c.total.note)}</p>${c.total.short ? `<p class="cap mt4">${escc(c.total.note)}</p>` : ''}</details>` : ''}</div>`
+          : `<div class="card mt16"><p class="bs">${c.total && c.total.note ? escc(c.total.short || c.total.note) : 'Бюджет города пока не считаем — мало данных.'}</p></div>`}
+        ${items.length ? `<p class="sec"><span class="h3">Куда уходят деньги</span></p><div class="card">${moneyBar(c)}
+          <div class="stack mt12" style="gap:0">${items.map((x) => `<div class="mrow"><span class="lti">${ic(LIV_IC[x.k] || 'bag')}</span><span class="grow"><span class="row" style="gap:8px;align-items:baseline"><span class="lbl grow">${esc(LIV_N[x.k] || x.label)}</span><b class="mval">${krng(x.min, x.max)}\u00a0₸</b></span>
+            ${moreText(x.short || '', x.short ? (x.note || '') : '', '')}${x.short ? '' : x.note ? `<details class="more"><summary class="textbtn sm">Откуда цифры</summary><p class="cap mt4">${escc(x.note)}</p></details>` : ''}${srcLine(x)}</span></div>`).join('')}</div></div>` : ''}
+        ${unis.length ? `<p class="sec"><span class="h3">Общаги вузов</span><span class="cap">${esc(c.name)}</span></p><div class="stack">${unis.map((u) => `<button class="list-item" data-a="uni" data-v="${u.id}">${uniLogo(u)}<span class="grow"><span class="lbl" style="display:block">${esc(u.short || u.name)}</span><span class="cap" style="display:block;margin-top:2px">${esc(dormOf(u) && dormOf(u).has === false ? 'Общаги нет' : 'Общага: ' + dormShort(dormOf(u)))}</span></span><span class="chev">${ic('chev')}</span></button>`).join('')}</div>` : ''}
         ${housingHTML(c)}
-        <p class="sec"><span class="h3">Калькулятор первого года</span>${S.pro ? '' : '<span class="badge">Pro</span>'}</p>
+        <p class="sec"><span class="h3">Сколько выйдет за первый курс</span>${S.pro ? '' : '<span class="badge">Pro</span>'}</p>
         ${S.pro ? `<div class="card"><p class="cap">Где жить</p><div class="chips mt8">${[['dorm', 'Общага'], ['hostel', 'Хостел'], ['room', 'Комната']].map(([k, n]) => `<button class="chip ${(S.moveHome || 'dorm') === k ? 'on' : ''}" data-a="movehome" data-v="${k}">${n}</button>`).join('')}</div>
-            <div class="row mt12" style="gap:8px"><label class="grow cap" for="trips">Поездок домой за год</label><input class="mini" id="trips" inputmode="numeric" maxlength="2" value="${esc(S.moveTrips == null ? 2 : S.moveTrips)}"></div>
-            <div class="row mt8" style="gap:8px"><label class="grow cap" for="ticket">Билет туда и обратно, ₸</label><input class="mini" id="ticket" inputmode="numeric" maxlength="7" placeholder="0" value="${esc(S.moveTicket || '')}"></div>
-            <div class="mt16" id="calcout">${calcHTML(c)}</div><p class="cap mt8">Без платы за учёбу. Пригодится родителям — покажи им этот экран.</p></div>`
-          : `<div class="lockwrap"><div class="blur card" aria-hidden="true"><div class="life"><span class="cap">В месяц</span><b>≈ 000 000 ₸</b></div><div class="life mt8"><span class="cap">Первый год</span><b>≈ 0 000 000 ₸</b></div></div><button class="lockover2" data-a="movepro">${ic('lock')} Посчитать первый год — в Pro</button></div>`}
-        <p class="note mt16">Цены — ориентир: они меняются каждый год. Жильё с пометкой «Партнёр» — платное размещение, бронь по коду, твои контакты партнёру не передаём.</p></div>`
+            <div class="row mt12" style="gap:8px"><label class="grow cap" for="trips">Сколько раз за год домой</label><input class="mini" id="trips" inputmode="numeric" maxlength="2" value="${esc(S.moveTrips == null ? 2 : S.moveTrips)}"></div>
+            <div class="row mt8" style="gap:8px"><label class="grow cap" for="ticket">Билет туда-обратно, ₸</label><input class="mini" id="ticket" inputmode="numeric" maxlength="7" placeholder="0" value="${esc(S.moveTicket || '')}"></div>
+            <div class="mt16" id="calcout">${calcHTML(c)}</div><p class="cap mt8">Без платы за учёбу. Покажи родителям — разговор пойдёт легче.</p></div>`
+          : `<div class="lockwrap"><div class="blur card" aria-hidden="true"><div class="life"><span class="cap">В месяц</span><b>≈ 000 000 ₸</b></div><div class="life mt8"><span class="cap">Первый год</span><b>≈ 0 000 000 ₸</b></div></div><button class="lockover2" data-a="movepro">${ic('lock')} Посчитать первый курс — в Pro</button></div>`}
+        <p class="note mt16">Цены — ориентир, они меняются каждый год. Жильё с пометкой «Партнёр» — платное размещение, бронь по коду, твои контакты партнёру не передаём.</p></div>`
     };
   }
 };
@@ -1745,10 +1900,10 @@ SCREENS.uni = {
         <div class="links mt12"><button class="follow ${fol ? 'on' : ''}" data-a="follow" data-v="${u.id}">${ic('bell')} ${fol ? 'Слежу' : 'Следить'}</button>${links.map(([url, i, n]) => `<a class="follow" href="${esc(url)}" target="_blank" rel="noopener">${ic(i)} ${n}</a>`).join('')}</div>
         <div class="match"><span class="mt ${m.dirOk ? 'ok' : ''}">${ic(m.dir || 'uni')} ${esc((byId(DIRS, m.dir) || {}).name || '')}</span><span class="mt ${vibeOk(m.vibe) ? 'ok' : ''}">Вайб: ${vibeWord(m.vibe)}</span>${u.dorm ? '<span class="mt">Общага есть</span>' : u.dorm === false ? '<span class="mt">Без общаги</span>' : ''}${u.grant ? '<span class="mt">Есть гранты</span>' : ''}</div>${progLine(m)}${m.why.length ? `<p class="cap mt4">Совпадает по вайбу: ${esc(m.why.join(', '))}</p>` : ''}
         <div class="hero mt24"><p class="cap">Шанс на грант · ${esc((byId(DIRS, m.dir) || {}).name || '')}</p>
-          ${ch ? `<p class="chance mt4 pop">${cap1(ch.w)}</p>${ch.p ? `<p class="bs mt8">Твой балл — ${esc(S.profile.ent)}. Минимальный балл на грант в ${esc(ch.p.year || 'прошлом году')} — ${esc(ch.p.value)}.</p>` : ''}` : `<p class="h3 mt4">Введи балл пробника — посчитаем</p>`}
+          ${ch ? `<p class="chance mt4 pop">${cap1(ch.w)}</p>${ch.p ? `<p class="bs mt8">Твой балл — ${esc(S.profile.ent)}. Минимальный балл на грант в ${esc(ch.p.year || 'прошлом году')} — ${esc(ch.p.value)}.</p>` : ''}` : `<p class="h3 mt4">Вбей балл пробника — посчитаем</p>`}
           <div class="score mt12"><label class="sr" for="ent">Балл пробника из 140</label><input id="ent" inputmode="numeric" maxlength="3" placeholder="из 140" value="${esc(S.profile.ent || '')}"><button data-a="ent">Пересчитать</button></div>
           <p class="note mt8" style="color:#111">Это оценка, а не гарантия.${pass && pass.year ? ` Год: ${esc(pass.year)}.` : ''}${pass && pass.source ? ` Источник: <a href="${esc(pass.source)}" target="_blank" rel="noopener">${esc(host(pass.source))}</a>` : ''}</p>
-          ${GR ? `<button class="textbtn" style="color:#111" data-a="radar">Все шансы — в грант-радаре</button>` : ''}</div>
+          ${GR ? `<button class="textbtn" style="color:#111" data-a="radar">Открыть грант-радар</button>` : ''}</div>
         ${arr(t.beyond).length ? `<p class="sec"><span class="h3">Что получишь, кроме пар</span></p><div class="beyond">${t.beyond.map((x) => `<div class="by"><span class="bstar">${starSvg(3)}</span><span>${esc(x)}</span></div>`).join('')}</div>` : ''}
         ${news.length ? `<p class="sec"><span class="h3">Новости и события</span>${fol ? '' : `<button class="textbtn" style="padding:0;min-height:0" data-a="follow" data-v="${u.id}">Следить</button>`}</p><div class="stack">${news.slice(0, 4).map(newsItem).join('')}</div>` : ''}
         <p class="sec"><span class="h3">Вайб вуза</span><span class="cap">1–5</span></p>
@@ -1760,8 +1915,8 @@ SCREENS.uni = {
         <div class="card"><p class="lbl">${u.price ? esc(u.price.text) : 'Цену уточняем'}</p>${u.price && u.price.source ? `<p class="src mt4">${esc(u.price.year || '')} · <a href="${esc(u.price.source)}" target="_blank" rel="noopener">${esc(host(u.price.source))}</a></p>` : ''}
           <p class="bs mt8">${u.grant ? 'Есть госгранты.' : u.grant === false ? 'Госгрантов нет.' : 'Про гранты уточняем у вуза.'} ${LIV ? '' : u.dorm ? 'Общежитие есть.' : u.dorm === false ? 'Общежития нет.' : ''}</p></div>
         ${uniLifeHTML(u)}
-        ${arr(u.facts).length ? `<p class="sec"><span class="h3">Интересное</span></p><div class="stack">${arr(u.facts).map((f) => `<div class="card"><p class="bs">${esc(f.text)}</p>${f.source ? `<p class="src mt8"><a href="${esc(f.source)}" target="_blank" rel="noopener">${esc(host(f.source))}</a></p>` : ''}</div>`).join('')}</div>` : ''}
-        <button class="list-item mt24" data-a="quests"><span class="num">${ic('flag')}</span><span class="grow"><span class="lbl" style="display:block">Квест: разведка кампуса</span><span class="cap" style="display:block;margin-top:2px">Сходи, узнай, сдай мини-тест — +60 коинов</span></span><span class="chev">${ic('chev')}</span></button>
+        ${arr(u.facts).length ? `<p class="sec"><span class="h3">Фишки вуза</span><span class="cap">${u.facts.length > 1 ? 'листай →' : ''}</span></p><div class="fcards scrollx">${arr(u.facts).map((f, i) => `<div class="fcard ${i === 0 ? 'lime' : ''}"><span class="fnum">${String(i + 1).padStart(2, '0')} / ${String(u.facts.length).padStart(2, '0')}</span>${f.title ? `<p class="ftitle">${esc(clean(f.title))}</p>` : ''}${moreText(f.title ? (f.short || '') : '', clean(f.title ? f.text : (f.short || f.text)), f.source ? `<a href="${esc(f.source)}" target="_blank" rel="noopener">${esc(host(f.source))}</a>` : '')}</div>`).join('')}</div>` : ''}
+        <button class="list-item mt24" data-a="quests"><span class="num">${ic('flag')}</span><span class="grow"><span class="lbl" style="display:block">Квест: разведка кампуса</span><span class="cap" style="display:block;margin-top:2px">Сходи в вуз, разузнай всё, сдай мини-тест — +60 коинов</span></span><span class="chev">${ic('chev')}</span></button>
         ${arr(t.sources).length ? `<p class="sec"><span class="h3">Источники</span></p><p class="src">${t.sources.map((x) => `<a href="${esc(x)}" target="_blank" rel="noopener">${esc(host(x))}</a>`).join(' · ')}</p>` : ''}
         ${logoOf(u) ? `<p class="note mt12">Логотип — собственность вуза, показан для узнавания. ${promo(u) ? 'Место этого вуза в списке — платное и помечено «Партнёр». Оценки, факты и минусы не продаются.' : 'VibeU не представляет вуз и не получает от него денег за этот порядок.'}</p>` : ''}
         <p class="note mt8">Цифры — с годом и источником. Нашёл ошибку — напиши в бот, поправим.</p></div>`,
@@ -2150,10 +2305,28 @@ const A = {
   radarpro(v) { track('radar_pro_tap', { what: v }); go('paywall'); },
   pair(v) { S.profile.pair = v; track('radar_pair', { pair: v }); save(); render(); },
   road(v) {
-    if (S.road[v]) { delete S.road[v]; save(); render(); return; }
-    let t; ['9', '10', '11'].forEach((k) => { t = t || arr(ROAD[k]).find((x) => x.id === v); }); t = t || S.custom.find((x) => x.id === v);
-    S.road[v] = today(); haptic('ok'); markActive(); save(); render(); rewardOnce('road:' + v, (t && t.xp) || 10, 15, 'шаг плана');
+    const t = roadTask(v); if (!t) return;
+    const au = ROAD_AUTO[v];
+    if (S.road[v]) { if (S.proof[v]) proofSheet(t); return; }
+    if (au) {
+      if (!au.ok()) { toast(au.go, 'bolt'); setTimeout(() => (au.a === 'tab' ? home(au.v) : go(au.a)), 600); return; }
+      S.road[v] = today(); haptic('ok'); markActive(); save(); render(); rewardOnce('road:' + v, t.xp || 10, 15, 'шаг плана'); return;
+    }
+    if (proofsToday() >= ROAD_DAY_MAX) { toast(`На сегодня ${ROAD_DAY_MAX} шага — максимум. Остальное — завтра`, 'lock'); return; }
+    proofSheet(t);
   },
+  proof(v) {
+    const t = roadTask(v); if (!t) return;
+    const what = (document.getElementById('pf-what') || {}).value || '', learn = (document.getElementById('pf-learn') || {}).value || '';
+    const bad = proofIssue(what, learn); if (bad) { const e = document.getElementById('pf-err'); if (e) e.textContent = bad; haptic('bad'); return; }
+    const pv = document.getElementById('pf-prev'), img = pv && !pv.hidden ? pv.dataset.url : null;
+    S.proof[v] = { d: today(), what: what.trim(), learn: learn.trim(), img };
+    S.road[v] = today(); haptic('ok'); markActive(); closeSheet();
+    save();
+    track('road_proof', { id: v, photo: !!img });
+    render(); rewardOnce('road:' + v, t.xp || 10, 15 + (img ? 10 : 0), img ? 'шаг плана + фото' : 'шаг плана');
+  },
+  unroad(v) { delete S.road[v]; delete S.proof[v]; closeSheet(); save(); render(); toast('Отметку сняли', 'check'); },
   dil(v) { const d = S.daily[today()] || (S.daily[today()] = {}); const first = !d.dil; d.dil = v; haptic('sel'); save(); render(); if (first) { S.coins += 10; markActive(); save(); render(); toast('+10 коинов · дилемма дня', 'coin'); flyCoins(10); } checkDailyBonus(); },
   poll(v) { const d = S.daily[today()] || (S.daily[today()] = {}); d.poll = v; haptic('sel'); save(); render(); },
   probe(v) {
@@ -2284,6 +2457,7 @@ document.addEventListener('click', (e) => {
 });
 /* поиск вузов: обновляем только список, чтобы поле не теряло фокус */
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'pf-what' || e.target.id === 'pf-learn') { const w = document.getElementById('pf-what'), l = document.getElementById('pf-learn'), g = document.getElementById('pf-go'), er = document.getElementById('pf-err'); if (g) g.disabled = words(w && w.value) < 5 || words(l && l.value) < 3; if (er) er.textContent = ''; return; }
   if (e.target.id === 'trips' || e.target.id === 'ticket') {
     const v = Math.max(0, parseInt(String(e.target.value).replace(/\D/g, ''), 10) || 0);
     if (e.target.id === 'trips') S.moveTrips = Math.min(v, 20); else S.moveTicket = Math.min(v, 1000000);
