@@ -65,7 +65,24 @@ const FLOOR_LEVEL = [1, 1, 2, 2, 3, 3, 4, 5];
 const STAGE_YEARS = [0, 0, 1, 3, 5, 7, 10, 13];
 
 /* Друзья и класс — пример для прототипа */
-const FRIENDS = [{ id: 'ayan', name: 'Аян', arch: 'starter' }, { id: 'dana', name: 'Дана', arch: 'creator' }, { id: 'timur', name: 'Тимур', arch: 'akadem' }];
+const FRIENDS = [{ id: 'ayan', name: 'Аян', arch: 'starter', sample: true }, { id: 'dana', name: 'Дана', arch: 'creator', sample: true }, { id: 'timur', name: 'Тимур', arch: 'akadem', sample: true }];
+/* Вайб-дуэт: роль архетипа в команде — для названия пары («Фаундер и дизайнер»). По фану, не рекомендация */
+const DUO_ROLE = { aktivist: 'организатор', starter: 'фаундер', akadem: 'аналитик', creator: 'дизайнер', sport: 'капитан', global: 'дипломат', chill: 'медиатор' };
+/* Ссылка дуэта: duo_<архетип>_<3 направления>_<имя в base64url>. Только то, что видно в карточке, — без ответов теста.
+   Telegram пропускает в start-параметре до 64 символов [A-Za-z0-9_-] */
+const b64u = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => { try { return decodeURIComponent(escape(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')))); } catch (e) { return ''; } };
+
+/* аналитика: события копим в S.ev; когда у бота появится приёмник, укажем EVENT_URL — уйдут туда без имени и контактов */
+const EVENT_URL = null;
+function track(n, p) {
+  try {
+    if (!S.uid) S.uid = Math.random().toString(36).slice(2, 10);
+    const e = { t: Date.now(), n, p: p || null };
+    S.ev = (Array.isArray(S.ev) ? S.ev : []).concat([e]).slice(-300); save();
+    if (EVENT_URL && navigator.sendBeacon) navigator.sendBeacon(EVENT_URL, JSON.stringify(Object.assign({ uid: S.uid }, e)));
+  } catch (err) { /* аналитика не должна ломать приложение */ }
+}
 const CLASSMIX = { aktivist: 5, starter: 3, akadem: 6, creator: 4, sport: 4, global: 2, chill: 4 };
 
 /* Призы — за коины */
@@ -225,6 +242,8 @@ const ROAD = D.roadmap || {};
 const DAILY = D.daily || {};
 const MEDIA = D.media || {};
 const UT = D.unitexts || {};
+const GR = D.grants || null; /* грант-радар: правила, пороги, ГОП, минимальные баллы по грантам */
+const LIV = D.living || null; /* переезд: общаги, бюджет студента по городам */
 const NEWS = arr(D.news).filter((n) => n && n.uni).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 const byId = (list, id) => list.find((x) => x.id === id);
 const localDay = (d) => { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -292,9 +311,10 @@ function runCounters() {
   });
 }
 function copy(text) { try { navigator.clipboard.writeText(text); } catch (e) {} }
-function shareLink(text) {
-  if (IN_TG) { try { TG.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(BOT_URL) + '&text=' + encodeURIComponent(text)); return true; } catch (e) {} }
-  copy(text + ' ' + BOT_URL); return false;
+function shareLink(text, url) {
+  const u = url || BOT_URL;
+  if (IN_TG) { try { TG.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(u) + '&text=' + encodeURIComponent(text)); return true; } catch (e) {} }
+  copy(text + ' ' + u); return false;
 }
 const shuffle = (a) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 const code4 = () => 'VIBE-' + Math.random().toString(36).slice(2, 6).toUpperCase();
@@ -430,7 +450,52 @@ function ranked(only) {
 /* направление во вкладке «Для тебя»: выбранное из твоего топ-3, по умолчанию — главное */
 function uniDir() { const top = dirRank().slice(0, 3).map((d) => d.id); return top.includes(S.uniDir) ? S.uniDir : top[0]; }
 const progLine = (m) => m.progs.length ? `<p class="cap mt8 progs">${ic('check', 3)}<span>Есть: ${m.progs.slice(0, 3).map(esc).join(' · ')}</span></p>` : '';
-function passFor(u, dir) { const ps = u.passScores || {}; return ps[dir] || ps[Object.keys(ps)[0]] || null; }
+/* минимальный балл на грант: сначала из grants.json (последний год по ГОП направления), иначе — старое поле passScores */
+function grLast(uid, code) { return arr(GR && GR.scores).filter((x) => x.uni === uid && x.group === code && x.general).sort((a, b) => b.year - a.year)[0] || null; }
+function passFor(u, dir) {
+  if (GR) {
+    const best = arr(GR.groups).filter((g) => g.dir === dir).map((g) => grLast(u.id, g.code)).filter(Boolean).sort((a, b) => a.general - b.general)[0];
+    /* старые passScores (Univision 2025) фактчек 16.12 признал ненадёжными — при наличии grants.json их не берём */
+    return best ? { value: best.general, year: best.year, source: best.source, group: best.group } : null;
+  }
+  const ps = u.passScores || {}; return ps[dir] || ps[Object.keys(ps)[0]] || null;
+}
+/* Грант-радар. Пары профильных предметов ЕНТ — названия как в ЕНТ, а не школьные */
+const ENT_SUBJ = { math: 'Математика', phys: 'Физика', inf: 'Информатика', chem: 'Химия', bio: 'Биология', geo: 'География', hist: 'Всемирная история', law: 'Основы права', kaz: 'Казахский язык', lit: 'Литература', eng: 'Иностранный язык', art: 'Творческий экзамен' };
+const SUBJ_ORDER = Object.keys(ENT_SUBJ);
+const pairKey = (a) => arr(a).slice().sort((x, y) => (SUBJ_ORDER.indexOf(x) + 99) % 99 - (SUBJ_ORDER.indexOf(y) + 99) % 99 || String(x).localeCompare(String(y))).join('+');
+const pairName = (k) => String(k || '').split('+').map((x) => ENT_SUBJ[x] || x).join(' + ');
+function grPairs() {
+  const n = {}; arr(GR && GR.groups).forEach((g) => { const k = pairKey(g.subjects); if (k && arr(GR.scores).some((x) => x.group === g.code && x.general)) n[k] = (n[k] || 0) + 1; });
+  return Object.keys(n);
+}
+function myPair() {
+  const ps = grPairs(); if (S.profile.pair && ps.includes(S.profile.pair)) return S.profile.pair;
+  for (const d of dirRank().map((x) => x.id)) { const g = arr(GR && GR.groups).find((x) => x.dir === d && ps.includes(pairKey(x.subjects))); if (g) return pairKey(g.subjects); }
+  return ps[0] || null;
+}
+/* строки радара: вуз × ГОП с этой парой предметов, последний год и история */
+function grRows(pair) {
+  const out = [];
+  arr(GR && GR.groups).filter((g) => pairKey(g.subjects) === pair).forEach((g) => {
+    const by = {}; arr(GR.scores).filter((x) => x.group === g.code && x.general).forEach((x) => { (by[x.uni] = by[x.uni] || []).push(x); });
+    Object.keys(by).forEach((uid) => { const u = byId(UNIS, uid); if (!u) return; const h = by[uid].sort((a, b) => b.year - a.year); out.push({ u, g, last: h[0], hist: h }); });
+  });
+  return out;
+}
+const zone = (d) => d >= 5 ? { w: 'реально', cls: 'ok' } : d >= -5 ? { w: 'на грани', cls: 'mid' } : { w: 'пока далеко', cls: 'far' };
+/* порог для поступления: медицина и педагогика — свои, национальные вузы — свой, иначе общий */
+function grThreshold(u, g) {
+  /* по фактчеку 16.12: 75 — только «Право» B049; педагогика — группы B001–B020; медицина для приёма 2027 —
+     «Медицина» и «Стоматология» 90, остальные медгруппы (BM…, фармация B085) 80; B072 — не здравоохранение */
+  const t = arr(GR && GR.thresholds); const f = (id) => t.find((x) => x.id === id);
+  const code = String((g && g.code) || ''), num = parseInt(code.replace(/\D/g, ''), 10);
+  if (/медицина|стоматолог/i.test((g && g.name) || '') && /^BM/.test(code)) return f('med2027') || null;
+  if (/^BM/.test(code) || code === 'B085') return f('health2027') || f('health') || null;
+  if (code === 'B049') return f('law') || null;
+  if (/^B\d/.test(code) && num >= 1 && num <= 20) return f('pedagogy') || null;
+  return (u && /национал/i.test(u.type || '') && f('national')) || f('general') || null;
+}
 function chance(u, dir) {
   const ent = Number(S.profile.ent); if (!ent) return null;
   if (u.grant === false) return { w: 'нет грантов', cls: '' };
@@ -520,14 +585,31 @@ function towerHTML(mini) {
 
 /* друзья */
 function archTopDirs(a) { return Object.entries((a && a.directions) || {}).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k]) => k); }
+const friendDirs = (f) => arr(f.dirs).length ? f.dirs : archTopDirs(byId(ARCH, f.arch));
+const friendName = (f) => (f && f.name) || 'Друг';
+const friendBy = (id) => arr(S.friends).find((x) => x.id === id) || byId(FRIENDS, id);
+function duoCode() { return ['duo', myArch().id, dirRank().slice(0, 3).map((d) => d.id).join('-'), b64u((TG_NAME || '').slice(0, 10))].join('_'); }
+function duoParse(code) {
+  const m = String(code || '').match(/^duo_([a-z]+)_([a-z]+(?:-[a-z]+)*)_([A-Za-z0-9_-]*)$/);
+  if (!m || !byId(ARCH, m[1])) return null;
+  const dirs = m[2].split('-').filter((d) => byId(DIRS, d)).slice(0, 3);
+  const name = unb64u(m[3]).replace(/[<>"'&]/g, '').slice(0, 20);
+  return { id: m[0].slice(0, 64), arch: m[1], dirs, name, at: today() };
+}
+const duoLink = () => IN_TG ? BOT_URL + '?start=' + duoCode() : location.origin + location.pathname + '?duo=' + duoCode();
 function compat(f) {
   const a = myArch(), b = byId(ARCH, f.arch) || {};
   const same = a.id === b.id;
-  const common = dirRank().slice(0, 4).map((d) => d.id).filter((id) => archTopDirs(b).includes(id)).map((id) => (byId(DIRS, id) || {}).name).filter(Boolean);
+  const cd = dirRank().slice(0, 4).map((d) => d.id).filter((id) => friendDirs(f).includes(id));
+  const common = cd.map((id) => (byId(DIRS, id) || {}).name).filter(Boolean);
+  /* общий вуз — по направлениям и вайбу, без платного места: «Партнёр» не влияет на подбор */
+  const uni = cd.length ? ranked().slice().sort((x, y) => x.di - y.di || x.stop - y.stop || x.far - y.far || y.vibe - x.vibe).map((m) => m.u).find((u) => cd.some((d) => uniSpecs(u, d).ok)) : null;
+  const ra = DUO_ROLE[a.id] || 'свой человек', rb = DUO_ROLE[b.id] || 'свой человек';
   return {
-    title: same ? 'Вы на одной волне' : `${a.name} + ${b.name}`,
-    text: same ? 'Вам легко вместе, но спорить почти не о чем. Для проекта позовите третьего — с другим вайбом.' : `У тебя сильная сторона — ${low1(arr(a.strengths)[0] || 'своя')}, у ${f.name} — ${low1(arr(b.strengths)[0] || 'своя')}. В одной команде вы закрываете то, что у другого проседает.`,
-    common
+    title: same ? 'Вы на одной волне' : `${cap1(ra)} и ${rb}`,
+    pair: `${a.name} + ${b.name}`,
+    text: same ? 'Вам легко вместе, но спорить почти не о чем. Для проекта позовите третьего — с другим вайбом.' : `Твоя сильная сторона — ${low1(arr(a.strengths)[0] || 'своя')}. ${friendName(f)}: ${low1(arr(b.strengths)[0] || 'своя')}. В одной команде вы закрываете то, что у другого проседает.`,
+    common, uni
   };
 }
 
@@ -716,7 +798,7 @@ SCREENS.bot = {
 const BOT_ANSWERS = {
   free: 'Да. Результат, профиль, план, квесты, башня, игра и новости вузов — бесплатно. Pro — для тех, кто хочет понять, как дойти до цели: полный разбор «почему тебе», все пробы сразу, все вузы под тебя и сравнение.',
   who: 'Мы делаем то, чего не хватало нам в 10 классе: честный навигатор без давления. Результаты — ориентир, а не приговор. Твои контакты никому не продаём и вузам не передаём.',
-  '/terms': 'Условия: VibeU даёт ориентиры, а не гарантии поступления. Подписка — 150 Stars на 30 дней, отменить можно в любой момент. Полный текст — по ссылке в приложении.',
+  '/terms': 'Условия: VibeU даёт ориентиры, а не гарантии поступления. Подписка — 360 Stars на 30 дней, отменить можно в любой момент. Полный текст — по ссылке в приложении.',
   '/paysupport': 'Проблема с оплатой? Напиши сюда, что случилось, — ответим в течение суток. Если что-то пошло не так по нашей вине, вернём Stars.',
   '/help': 'Команды: /start — открыть VibeU, /terms — условия, /paysupport — помощь с оплатой, /settings — уведомления.',
   '/settings': 'Уведомления включены. Присылаю дайджест вузов раз в неделю, шаги плана и пробу дня — не чаще раза в день.'
@@ -739,7 +821,8 @@ SCREENS.intro = {
           <div class="step4"><span class="num">3</span><b>Куда поступать</b><span>2 мин</span></div>
           <div class="step4"><span class="num">4</span><b>Что делать сейчас</b><span>1 мин</span></div>
         </div>
-        <p class="trust">Бесплатно · без регистрации · без скучных анкет</p></div>`,
+        <p class="trust">Бесплатно · без регистрации · без скучных анкет</p>
+        ${S.duoIn && friendBy(S.duoIn) ? `<p class="duoin mt12">${ic('send')} ${esc(friendName(friendBy(S.duoIn)))} зовёт сравнить вайбы — после теста увидишь ваш дуэт</p>` : ''}</div>`,
       foot: `<div class="late"><button class="mainbtn" data-a="startflow">Погнали</button></div>`
     };
   }
@@ -802,6 +885,12 @@ SCREENS.vibe = {
 };
 
 /* Результат вайб-теста */
+/* после вайб-теста: если пришёл по ссылке друга — сразу дуэт, иначе — позвать друга */
+function duoCard() {
+  const f = S.duoIn ? friendBy(S.duoIn) : null;
+  if (f) return `<button class="procard mt16" data-a="compat" data-v="${esc(f.id)}"><span class="ava">${avatar(f.arch, friendDirs(f)[0], 'lime', 2)}</span><span class="grow"><span class="lbl" style="display:block">${esc(friendName(f))} ждёт сравнения</span><span class="cap" style="display:block;margin-top:2px;color:#9A9A94">Посмотри ваш вайб-дуэт</span></span>${ic('chev')}</button>`;
+  return `<button class="procard mt16" data-a="invite"><span class="num">${ic('send')}</span><span class="grow"><span class="lbl" style="display:block">Сравни вайб с другом</span><span class="cap" style="display:block;margin-top:2px;color:#9A9A94">Он пройдёт тест за 3 минуты — и вы увидите свой дуэт</span></span>${ic('chev')}</button>`;
+}
 SCREENS.vibres = {
   render() {
     const a = myArch(), b = secondArch(), tie = archTie();
@@ -813,6 +902,7 @@ SCREENS.vibres = {
         <p class="cap mt16" style="color:#111">Сильные стороны</p>
         <div class="strengths mt8">${arr(a.strengths).map((s) => `<span>${esc(s)}</span>`).join('')}</div>
         ${b ? `<p class="bs mt16">${tie ? `В тебе поровну двух вайбов. Второй — <b>${esc(b.name)}</b>: ${esc(low1(b.tagline || ''))}` : `Второй вайб — <b>${esc(b.name)}</b>. В тебе есть и то и другое.`}</p>` : ''}
+        ${duoCard()}
         <p class="note mt16">Это ориентир, а не вердикт. Профиль меняется вместе с тобой.</p></div>`,
       main: S.onboarded ? { text: 'Готово', a: 'tab', v: 'path' } : { text: 'Дальше: кем стать?', a: 'stagego', v: 'stage2' },
       sub: { text: 'Поделиться в сторис', a: 'share' }
@@ -952,7 +1042,7 @@ function nextStep() {
   if (!interestsDone()) return { k: 'Следующий шаг · 3 минуты', t: 'Уточни профиль', d: `Тест интересов: ${IQ.length} занятий — и направления станут точнее.`, btn: 'Пройти тест', a: 'interests', r: '+40 опыта · +30 коинов' };
   if (S.floors === 0 && S.coins >= FLOOR_COST[0]) return { k: 'Следующий шаг · 10 секунд', t: 'Заложи первый этаж', d: `Башня «${career().name}» — твоя будущая карьера по ступеням. Коины на первый этаж уже есть.`, btn: 'К башне', a: 'tower' };
   if (pod && !S.probes[pod.id] && (S.pro || !freeProbeUsed())) return { k: 'Следующий шаг · 3 минуты', t: 'Проживи смену', d: `${pod.title}. Решения, последствия и мини-игры — проверь, твоё ли это.`, btn: 'Начать пробу', a: 'probe', v: pod.id, r: '+30 опыта · +20 коинов' };
-  if (!S.profile.ent && g !== '9') return { k: 'Следующий шаг · 1 минута', t: 'Узнай шанс на грант', d: 'Введи балл пробного ЕНТ — покажем оценку по каждому вузу.', btn: 'Ввести балл', a: 'tab', v: 'unis' };
+  if (!S.profile.ent && g !== '9') return { k: 'Следующий шаг · 1 минута', t: 'Узнай шанс на грант', d: 'Введи балл пробного ЕНТ — покажем оценку по каждому вузу.', btn: 'Ввести балл', a: GR ? 'radar' : 'tab', v: 'unis' };
   if (!S.umatch.done && umDeck().length) return { k: 'Следующий шаг · 2 минуты', t: 'Собери свои вузы', d: 'Вуз-матч: листай вузы с фото — зайдёт или мимо. Мэтчи попадут в твою ленту.', btn: 'Листать вузы', a: 'umatch', r: '+20 опыта · +20 коинов' };
   const step = roadItems(g).find((t) => !S.road[t.id]);
   if (step) return { k: `Шаг плана · ${g} класс`, t: clean(step.title), d: clean(step.desc), btn: 'Открыть план', a: 'tab', v: 'path', r: `+${step.xp || 10} опыта · +15 коинов` };
@@ -1106,7 +1196,8 @@ TABS.unis = () => {
       ${t === 'all' ? `<label class="search mt12">${ic('search')}<span class="sr">Поиск вуза</span><input id="uq" type="search" placeholder="Название, город или программа" value="${esc(S.uniQ || '')}" autocomplete="off"></label>` : ''}
       <div class="chips scrollx mt12"><button class="chip ${!S.uniCity ? 'on' : ''}" data-a="unicity" data-v="">Все города</button>${cities.map((c) => `<button class="chip ${S.uniCity === c ? 'on' : ''}" data-a="unicity" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
       ${t === 'for' ? `<button class="umhero mt16" data-a="umatch"><span class="umst">${ic('heart')}</span><span class="grow"><span class="lbl" style="display:block">Вуз-матч</span><span class="cap" style="display:block;margin-top:2px;color:inherit;opacity:.7">${umDeck().length ? `Листай ${umDeck().length} ${plural(umDeck().length, 'вуз', 'вуза', 'вузов')}: зайдёт или мимо` : `Мэтчей: ${S.umatch.likes.length} — посмотреть`}</span></span>${ic('chev')}</button>` : ''}
-      ${S.profile.ent || t !== 'for' ? '' : `<div class="mt16">${scoreBox(true)}</div>`}
+      ${t === 'for' ? `<div class="mt16">${S.profile.ent && GR ? radarHero() : S.profile.ent ? '' : scoreBox(true)}</div>` : ''}
+      ${t === 'for' && LIV_CITIES().length ? `<button class="list-item mt12" data-a="city" data-v="${(cityOf(byId(UNIS, myUnis()[0])) || LIV_CITIES()[0]).id}"><span class="num">${ic('home')}</span><span class="grow"><span class="lbl" style="display:block">Переезд</span><span class="cap" style="display:block;margin-top:2px">Сколько стоит жить студенту и какие общаги</span></span><span class="chev">${ic('chev')}</span></button>` : ''}
       ${t === 'fav' && S.favs.length >= 2 ? `<button class="mainbtn mt16" data-a="compare">${ic('scale2')} Сравнить вузы бок о бок${S.pro ? '' : ' · Pro'}</button>` : ''}
       <div class="stack mt16" style="gap:12px" id="unilist">${uniListHTML()}</div>
       <p class="note mt16">«Для тебя»: сначала отбираем вузы со специальностями под направление, потом ставим по вайбу. Вайб вузов — предварительные оценки, уточняем по отзывам студентов. Платное место стоит первым и всегда помечено «Партнёр», но без нужных специальностей в список не попадает.</p></div>`
@@ -1266,15 +1357,17 @@ SCREENS.prizes = {
 };
 
 /* Друзья */
+const friendItem = (f) => { const b = byId(ARCH, f.arch) || {}; return `<button class="list-item" data-a="compat" data-v="${esc(f.id)}"><span class="ava">${avatar(f.arch, friendDirs(f)[0], 'lime', 2)}</span><span class="grow"><span class="lbl" style="display:block">${esc(friendName(f))}</span><span class="cap" style="display:block;margin-top:2px">${esc(b.name || '')}</span></span><span class="badge lime-b">Сравнить</span></button>`; };
 SCREENS.friends = {
   render() {
-    const a = myArch(); const max = Math.max(...Object.values(CLASSMIX));
+    const a = myArch(); const max = Math.max(...Object.values(CLASSMIX)); const real = arr(S.friends).slice().reverse();
     return {
       back: true,
-      html: `<div class="pad {E}"><p class="h1">Друзья и класс</p><p class="bs mt8" style="color:var(--text-2)">Позови друзей — сравните вайбы и узнайте, с кем делать проекты.</p>
-        <button class="mainbtn mt16" data-a="invite">${ic('send')} Позвать друзей</button>
-        <p class="sec"><span class="h3">Друзья</span><span class="badge">пример</span></p>
-        <div class="stack">${FRIENDS.map((f) => { const b = byId(ARCH, f.arch) || {}; return `<button class="list-item" data-a="compat" data-v="${f.id}"><span class="ava">${avatar(f.arch, archTopDirs(b)[0], 'lime', 2)}</span><span class="grow"><span class="lbl" style="display:block">${esc(f.name)}</span><span class="cap" style="display:block;margin-top:2px">${esc(b.name || '')}</span></span><span class="badge lime-b">Сравнить</span></button>`; }).join('')}</div>
+      html: `<div class="pad {E}"><p class="h1">Друзья и класс</p><p class="bs mt8" style="color:var(--text-2)">Кинь другу ссылку: он пройдёт вайб-тест за 3 минуты, и вы увидите свой вайб-дуэт.</p>
+        <button class="mainbtn mt16" data-a="invite">${ic('send')} Сравнить вайб с другом</button>
+        <p class="sec"><span class="h3">Друзья</span>${real.length ? `<span class="cap">${real.length}</span>` : '<span class="badge">пример</span>'}</p>
+        <div class="stack">${(real.length ? real : FRIENDS).map(friendItem).join('')}</div>
+        ${real.length ? '' : '<p class="cap mt8">Когда друг пройдёт тест по твоей ссылке, он появится здесь вместо примеров. Чтобы ты тоже увидел его в списке, пусть пришлёт свою ссылку в ответ.</p>'}
         <p class="sec"><span class="h3">Вайб твоего класса</span><span class="badge">пример</span></p>
         <div class="card stack" style="gap:10px">${ARCH.map((x) => { const c = CLASSMIX[x.id] || 0; return `<div class="cm"><span>${esc(x.name)}${x.id === a.id ? ' · ты' : ''}</span><span class="cbar"><i class="${x.id === a.id ? 'me' : ''}" style="width:${c / max * 100}%"></i></span><b class="cap">${c}</b></div>`; }).join('')}
           <p class="cap">Так будет выглядеть класс, когда пройдут хотя бы 5 человек. Имён не показываем — только вайбы.</p></div></div>`
@@ -1283,20 +1376,25 @@ SCREENS.friends = {
 };
 SCREENS.compat = {
   render(p) {
-    const f = byId(FRIENDS, p.id) || FRIENDS[0]; const b = byId(ARCH, f.arch) || {}; const c = compat(f);
+    const f = friendBy(p.id) || FRIENDS[0]; const b = byId(ARCH, f.arch) || {}; const c = compat(f);
     const pr = PROBES.find((x) => { const pf = byId(PROFS, x.profession); return pf && dirRank().slice(0, 3).some((d) => d.id === pf.direction); }) || PROBES[0];
     return {
       surface: 'lime', back: true, key: 'compat-' + f.id,
-      html: `<div class="result {E}"><p class="cap" style="color:#111">Совместимость вайбов</p>
-        <div class="pair mt16"><span class="ava l pop">${myAva('white')}</span><span class="plus">+</span><span class="ava l pop">${avatar(f.arch, archTopDirs(b)[0], 'white', 2)}</span></div>
-        <p class="display mt16">${esc(c.title)}</p><p class="body mt12">${esc(c.text)}</p>
+      html: `<div class="result {E}"><p class="cap" style="color:#111">Ваш вайб-дуэт · по фану</p>
+        <div class="pair mt16"><span class="ava l pop">${myAva('white')}</span><span class="plus">+</span><span class="ava l pop">${avatar(f.arch, friendDirs(f)[0], 'white', 2)}</span></div>
+        <p class="cap mt16" style="color:#111">Ты и ${esc(friendName(f))} · ${esc(c.pair)}</p>
+        <p class="display mt4">${esc(c.title)}</p><p class="body mt12">${esc(c.text)}</p>
         ${c.common.length ? `<p class="h3 mt24">Вам обоим может зайти</p><div class="strengths mt12">${c.common.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
-        ${pr ? `<div class="card mt24"><p class="lbl">Идея: пройдите вместе пробу «${esc(pr.title)}»</p><p class="bs mt4">Сравните решения — спорим, будут разные?</p></div>` : ''}
-        <p class="note mt16">Друзья в прототипе — пример. Сравнение — ориентир, а не приговор дружбе.</p></div>`,
-      main: { text: 'Поделиться совместимостью', a: 'copylink' }, sub: { text: 'Назад к друзьям', a: 'back' }
+        ${c.uni ? `<button class="card mt16 row" style="width:100%;text-align:left" data-a="uni" data-v="${c.uni.id}"><span class="grow"><span class="cap" style="display:block">Вуз, где учат вам обоим</span><span class="lbl" style="display:block;margin-top:4px">${esc(c.uni.name)}</span></span>${ic('chev')}</button>` : ''}
+        ${pr ? `<div class="card mt12"><p class="lbl">Идея: пройдите вместе пробу «${esc(pr.title)}»</p><p class="bs mt4">Сравните решения — спорим, будут разные?</p></div>` : ''}
+        <p class="note mt16">${f.sample ? 'Это пример друга. ' : ''}Дуэт — по фану: ориентир, а не приговор дружбе. Друг видит только твой вайб и направления, ответы теста — нет.</p></div>`,
+      main: { text: f.sample ? 'Позвать настоящего друга' : 'Поделиться дуэтом', a: f.sample ? 'invite' : 'duoshare', v: f.id }, sub: { text: 'Назад к друзьям', a: 'friends' }
     };
   },
-  after() { if (!S.compared) { S.compared = true; save(); } }
+  after() {
+    const f = friendBy(S.route.p.id); if (!S.compared) { S.compared = true; save(); }
+    if (f && !f.sample && !S.paid['duo:' + f.id]) { track('duo_compare', { a: myArch().id, b: f.arch }); setTimeout(() => rewardOnce('duo:' + f.id, 10, 30, 'вайб-дуэт'), 400); }
+  }
 };
 
 /* Итоги недели */
@@ -1349,10 +1447,151 @@ SCREENS.compare = {
       back: true,
       html: `<div class="pad {E}"><p class="h1">Сравнение</p>
         <div class="cmp head mt16"><span></span>${us.map((x) => `<b class="ch">${uniLogo(x)}${esc(x.short || x.name)}</b>`).join('')}</div>
-        <div class="card">${row('Город', (u) => esc(u.city))}${row('Тип', (u) => esc(u.type || '—'))}${row('Цена', (u) => esc(u.price ? u.price.text : '—'))}${row('Общежитие', (u) => u.dorm ? 'есть' : u.dorm === false ? 'нет' : '—')}${row('Гранты', (u) => u.grant ? 'есть' : u.grant === false ? 'нет' : 'уточняем')}
+        <div class="card">${row('Город', (u) => esc(u.city))}${row('Тип', (u) => esc(u.type || '—'))}${row('Цена', (u) => esc(u.price ? u.price.text : '—'))}${row('Общежитие', (u) => LIV ? esc(dormText(dormOf(u)).replace(/^Общага есть · /, '').replace(/^Общага есть$/, 'есть')) : u.dorm ? 'есть' : u.dorm === false ? 'нет' : '—')}${LIV ? row('Жизнь в месяц', (u) => budget(cityOf(u)) || '—') : ''}${row('Гранты', (u) => u.grant ? 'есть' : u.grant === false ? 'нет' : 'уточняем')}
           ${row('Вайб для тебя', (u, m) => vibeWord(m.vibe))}${row('Шанс на грант', (u, m) => { const c = chance(u, m.dir); return c ? c.w : 'введи балл'; })}
           ${VIBE7.map(([k, n]) => row(n, (u) => `${(u.vibe && u.vibe[k]) || '—'} / 5`)).join('')}</div>
         <p class="note mt12">Цифры — с годом и источником в карточке вуза. Шанс — оценка, а не гарантия.</p></div>`
+    };
+  }
+};
+
+/* Грант-радар: Free — 3 вуза и «не хватает N баллов», Pro — все вузы с парой предметов, «что если», динамика пробников.
+   Показываем только после балла пробника (решение основателя). Это оценка по прошлым годам, а не гарантия */
+const radarScore = () => Math.min(140, (Number(S.profile.ent) || 0) + (S.pro ? (S.radarPlus || 0) : 0));
+function radarRowHTML(r, score, pro) {
+  const d = score - r.last.general, z = zone(d), thr = grThreshold(r.u, r.g), low = thr && thr.total && score < thr.total;
+  return `<button class="rrow" data-a="uni" data-v="${r.u.id}">${uniLogo(r.u)}<span class="grow"><span class="lbl" style="display:block">${esc(r.u.short || r.u.name)}</span>
+    <span class="cap" style="display:block;margin-top:2px">${esc(r.g.code)} · ${esc(r.g.name)}</span>
+    <span class="cap" style="display:block;margin-top:2px">Минимум на грант в ${esc(r.last.year)}: <b>${esc(r.last.general)}</b>${pro && r.hist.length > 1 ? ' · ' + r.hist.slice(1, 3).map((h) => `${esc(h.year)}: ${esc(h.general)}${host(h.source || '') !== host(r.last.source || '') ? '*' : ''}`).join(' · ') : ''}</span>
+    ${low ? `<span class="cap warn" style="display:block;margin-top:2px">Ниже порога для поступления — ${esc(thr.total)}</span>` : ''}
+    ${r.last.note ? `<span class="cap" style="display:block;margin-top:2px">${escc(r.last.note)}</span>` : ''}
+    <span class="src" style="display:block;margin-top:2px">Общий конкурс · ${esc(host(r.last.source || ''))}${r.last.grants ? ` · грантов: ${esc(r.last.grants)}` : ''}</span></span>
+    <span class="zone ${z.cls}"><b>${z.w}</b><span>${d >= 0 ? 'запас ' + d : 'не хватает ' + (-d)}</span></span></button>`;
+}
+function radarFree() {
+  const rows = grRows(myPair()), mine = myUnis(), score = radarScore(), near = (r) => Math.abs(score - r.last.general);
+  const m = rows.filter((r) => mine.includes(r.u.id)).sort((a, b) => near(a) - near(b));
+  const seen = {}, uniq = (list) => list.filter((r) => !seen[r.u.id] && (seen[r.u.id] = 1)); /* в бесплатном — разные вузы */
+  return { mine: m.length > 0, rows: uniq(m.length ? m : rows.slice().sort((a, b) => near(a) - near(b))).slice(0, 3), all: rows };
+}
+function radarLists() {
+  const score = radarScore(), f = radarFree(), pair = myPair();
+  const rest = f.all.filter((r) => !f.rows.includes(r));
+  const head = (t, c) => `<p class="sec"><span class="h3">${t}</span>${c ? `<span class="cap">${c}</span>` : ''}</p>`;
+  let html = head(f.mine ? 'Твои вузы' : 'Ближе всего к твоему баллу') + `<div class="stack">${f.rows.map((r) => radarRowHTML(r, score, S.pro)).join('')}</div>`;
+  if (!f.mine) html += '<p class="cap mt8">Добавь вузы в шортлист — радар покажет их первыми.</p>';
+  if (!rest.length) return html;
+  const star = S.pro && f.all.some((r) => r.hist.some((h) => host(h.source || '') !== host(r.last.source || ''))) ? '<p class="cap mt8">* Прошлый год — по другому источнику: сравнивать годы напрямую нельзя.</p>' : '';
+  if (S.pro) return html + head('Все вузы с этой парой', rest.length) + `<div class="stack">${rest.sort((a, b) => b.last.general - a.last.general).map((r) => radarRowHTML(r, score, true)).join('')}</div>` + star;
+  return html + `<button class="lockcard mt12" data-a="radarpro" data-v="all"><span class="blurnames">${rest.slice(0, 8).map((r) => esc(r.u.short || r.u.name)).join(' · ')}</span>
+    <span class="lockover">${ic('lock')}<b>Ещё ${rest.length} ${plural(rest.length, 'программа', 'программы', 'программ')} с парой «${esc(pairName(pair))}»</b><span>Все вузы, минимумы прошлых лет и «что если» — в Pro</span></span></button>`;
+}
+const plusText = () => { const p = S.radarPlus || 0, e = Number(S.profile.ent) || 0; return p ? `${e} + ${p} = <b>${radarScore()}</b> — шансы ниже пересчитаны` : 'Двигай: сколько баллов добавишь к ЕНТ'; };
+function radarSummary() {
+  const f = radarFree(), score = radarScore(); if (!f.rows.length) return 'Где у тебя реальные шансы';
+  const c = { ok: 0, mid: 0, far: 0 }; f.rows.forEach((r) => { c[zone(score - r.last.general).cls]++; });
+  return [c.ok && `реально: ${c.ok}`, c.mid && `на грани: ${c.mid}`, c.far && `далеко: ${c.far}`].filter(Boolean).join(' · ');
+}
+const radarHero = () => `<button class="hero row" style="width:100%;text-align:left" data-a="radar"><span class="grow"><span class="cap" style="display:block">Грант-радар · твой балл ${esc(S.profile.ent)}</span><span class="h3" style="display:block;margin-top:4px">${cap1(radarSummary())}</span><span class="cap" style="display:block;margin-top:4px">Сколько не хватает до гранта в твоих вузах</span></span>${ic('chev')}</button>`;
+const ruleHTML = (r) => `<p class="bs">${escc(r.text)}${r.source ? ` <a class="src" href="${esc(r.source)}" target="_blank" rel="noopener">${esc(r.year || '')} · ${esc(host(r.source))}</a>` : ''}</p>`;
+SCREENS.radar = {
+  render() {
+    const ent = Number(S.profile.ent) || 0, pairs = grPairs(), pair = myPair(), h = arr(S.entHist).slice(-8);
+    if (!GR || !pairs.length) return { back: true, html: `<div class="pad {E}"><p class="h1">Грант-радар</p><div class="card mt16"><p class="bs">Собираем минимальные баллы по грантам — скоро здесь появятся все вузы.</p></div></div>` };
+    const maxH = Math.max(...h.map((x) => x.v), 1);
+    return {
+      back: true, key: 'radar',
+      html: `<div class="pad {E}"><p class="h1">Грант-радар</p>
+        <p class="bs mt8" style="color:var(--text-2)">Сравниваем твой балл пробника с минимальными баллами, по которым давали гранты в прошлые годы.</p>
+        <div class="hero mt16"><p class="h3">${ent ? 'Твой балл пробника: ' + esc(ent) : 'Введи балл пробного ЕНТ'}</p><p class="bs mt4">${ent ? 'Новый пробник — новый балл: радар пересчитает шансы.' : 'Шансы показываем только по реальному баллу — так честнее.'}</p>
+          <div class="score mt12"><label class="sr" for="ent">Балл пробника из 140</label><input id="ent" inputmode="numeric" maxlength="3" placeholder="из 140" value="${esc(S.profile.ent || '')}"><button data-a="ent">${ent ? 'Обновить' : 'Показать'}</button></div></div>
+        <p class="sec"><span class="h3">Профильные предметы</span></p>
+        <div class="chips scrollx">${pairs.map((k) => `<button class="chip ${k === pair ? 'on' : ''}" data-a="pair" data-v="${esc(k)}">${esc(pairName(k))}</button>`).join('')}</div>
+        ${ent ? `${S.pro ? `<div class="card mt16"><p class="lbl">Что если подтянуть профильные?</p><label class="sr" for="plus">Сколько баллов добавить</label><input type="range" id="plus" class="range mt12" min="0" max="30" step="1" value="${S.radarPlus || 0}"><p class="cap mt8" id="plusv">${plusText()}</p></div>`
+          : `<div class="lockwrap mt16"><div class="blur card" aria-hidden="true"><p class="lbl">Что если +10 по профильному?</p><p class="bs mt8">Вуз 1: на грани → реально · Вуз 2: далеко → на грани</p></div><button class="lockover2" data-a="radarpro" data-v="whatif">${ic('lock')} «Что если» — в Pro</button></div>`}
+        <div id="radarlist">${radarLists()}</div>
+        <p class="sec"><span class="h3">Как растёт твой балл</span></p>
+        ${S.pro ? (h.length > 1 ? `<div class="card"><div class="ehist">${h.map((x) => `<span class="eb"><b>${esc(x.v)}</b><i style="height:${Math.round(x.v / maxH * 100)}%"></i><em>${esc(fmtDate(x.d))}</em></span>`).join('')}</div><p class="cap mt8">${h[h.length - 1].v - h[0].v >= 0 ? '+' : ''}${h[h.length - 1].v - h[0].v} с первого пробника</p></div>` : '<div class="card"><p class="bs">Введи следующий пробник — покажем, как растёшь.</p></div>')
+          : `<div class="lockwrap"><div class="blur card" aria-hidden="true"><div class="ehist">${[78, 84, 83, 91, 97].map((v) => `<span class="eb"><b>${v}</b><i style="height:${v}%"></i><em> </em></span>`).join('')}</div></div><button class="lockover2" data-a="radarpro" data-v="hist">${ic('lock')} Динамика пробников — в Pro</button></div>`}
+        ${S.pro ? '<p class="cap mt8">Напарник напишет в бот, когда опубликуют новые минимальные баллы.</p>' : ''}` : ''}
+        ${arr(GR.rules).length ? `<p class="sec"><span class="h3">Как дают гранты</span></p><div class="card stack" style="gap:10px">${GR.rules.slice(0, 4).map(ruleHTML).join('')}${GR.rules.length > 4 ? `<details class="more"><summary class="textbtn">Ещё ${GR.rules.length - 4} — квоты, сроки, равные баллы</summary><div class="stack mt8" style="gap:10px">${GR.rules.slice(4).map(ruleHTML).join('')}</div></details>` : ''}</div>` : ''}
+        ${arr(GR.thresholds).length ? `<p class="sec"><span class="h3">Пороги для поступления</span></p><div class="card stack" style="gap:8px">${GR.thresholds.map((t) => `<div class="row"><span class="bs grow">${escc(t.label)}${t.note ? `<span class="cap" style="display:block">${escc(t.note)}</span>` : ''}</span><b>${esc(t.total)}</b></div>`).join('')}</div>` : ''}
+        <p class="note mt16">Это оценка, а не гарантия. Минимальный балл каждый год свой: он зависит от числа грантов и конкурса. Минимумы — общий конкурс, без квот; grantkz.com по спискам МНВО. Ошибку пиши в бот.</p></div>`
+    };
+  }
+};
+
+/* Переезд: общага и бюджет студента в городе вуза. Бесплатно — честные цифры с источниками;
+   Pro и родитель — калькулятор первого года. Жильё партнёров — только с пометкой «Партнёр», бронь по коду, без контактов */
+const HOUSING = [{ id: 'hostel-sample', cities: ['almaty', 'astana'], name: 'Жильё от партнёров', text: 'Здесь появятся хостелы и общежития рядом с кампусами — с проверенными условиями', sample: true }];
+const LIV_CITIES = () => arr(LIV && LIV.cities);
+const cityOf = (u) => u && LIV && LIV.uniCity && LIV.uniCity[u.id] ? byId(LIV_CITIES(), LIV.uniCity[u.id]) : null;
+const dormOf = (u) => (u && LIV && LIV.dorms && LIV.dorms[u.id]) || null;
+const tg = (n) => Math.round(Number(n) || 0).toLocaleString('ru-RU').replace(/ |,/g, ' ');
+const rng = (a, b, unit) => (a && b && a !== b ? `${tg(a)}–${tg(b)}` : tg(a || b)) + (unit ? ' ' + unit : ' ₸');
+const hasNum = (x) => !!(x && (x.min || x.max));
+const livItem = (c, k) => arr(c && c.items).find((x) => x.k === k && hasNum(x)) || null;
+/* бюджет города: у оценочных городов (по прожиточному минимуму) — с пометкой «оценка» */
+const budget = (c) => c && hasNum(c.total) ? (c.total.estimate ? '≈ ' : '') + rng(c.total.min, c.total.max) : '';
+const srcLine = (x) => x && x.source ? `<p class="src mt4">${esc(x.year || '')}${x.year ? ' · ' : ''}<a href="${esc(x.source)}" target="_blank" rel="noopener">${esc(host(x.source))}</a></p>` : '';
+function dormText(d) {
+  if (!d || d.has == null) return 'Про общагу уточняем';
+  if (!d.has) return 'Общежития нет';
+  const old = d.year && Number(d.year) < new Date().getFullYear() ? `, цена ${d.year} года` : ''; /* фактчек 16.12: старая цена — с годом */
+  const pr = d.price && (d.price.min || d.price.max) ? ` · ${rng(d.price.min, d.price.max, d.price.unit || '₸/мес')}${old}` : ' · цену уточняем';
+  return 'Общага есть' + pr;
+}
+function housingHTML(c) {
+  const hs = HOUSING.filter((h) => c && h.cities.includes(c.id)); if (!hs.length) return '';
+  return hs.map((h) => `<button class="card mt12 row" style="width:100%;text-align:left;gap:12px" data-a="housing" data-v="${h.id}"><span class="num">${ic('home')}</span><span class="grow"><span class="row" style="gap:6px;flex-wrap:wrap"><span class="lbl">${esc(h.name)}</span>${partnerTag(h.sample)}</span><span class="cap" style="display:block;margin-top:2px">${esc(h.text)}</span></span>${ic('chev')}</button>`).join('');
+}
+function uniLifeHTML(u) {
+  const c = cityOf(u), d = dormOf(u); if (!c && !d) return '';
+  return `<p class="sec"><span class="h3">Жизнь в городе</span>${c ? `<span class="cap">${esc(c.name)}</span>` : ''}</p>
+    <div class="card"><p class="lbl">${esc(dormText(d))}</p>${d && d.priority ? `<p class="bs mt4">Кому в первую очередь: ${escc(d.priority)}</p>` : ''}${d && d.note ? `<p class="bs mt4">${escc(d.note)}</p>` : ''}${srcLine(d)}
+      ${budget(c) ? `<div class="life mt12"><span class="cap">Бюджет студента в месяц, без учёбы${c.total.estimate ? ' · оценка' : ''}</span><b>${budget(c)}</b></div>` : ''}
+      ${c ? `<button class="textbtn" data-a="city" data-v="${c.id}">Из чего складывается и калькулятор первого года</button>` : ''}</div>
+    ${housingHTML(c)}`;
+}
+function firstYear(c) {
+  const k = S.moveHome || 'dorm', trips = S.moveTrips == null ? 2 : S.moveTrips, ticket = S.moveTicket == null ? 0 : S.moveTicket;
+  const mid = (x) => x ? ((Number(x.min) || 0) + (Number(x.max) || Number(x.min) || 0)) / 2 : 0;
+  const dorms = UNIS.filter((u) => cityOf(u) === c).map(dormOf).filter((d) => d && d.has && d.price && (d.price.min || d.price.max));
+  /* общага: сначала вуз, за которым ты следишь, в этом городе (не платное место), иначе медиана по вузам с известной ценой */
+  const mineD = arr(S.follow).map((id) => byId(UNIS, id)).filter((u) => u && cityOf(u) === c).map((u) => ({ u, d: dormOf(u) })).find((x) => x.d && x.d.has && x.d.price && (x.d.price.min || x.d.price.max));
+  const dm = dorms.map((d) => mid(d.price)).sort((a, b) => a - b);
+  const dormMid = mineD ? mid(mineD.d.price) : dm.length ? (dm.length % 2 ? dm[(dm.length - 1) / 2] : (dm[dm.length / 2 - 1] + dm[dm.length / 2]) / 2) : 0;
+  const dormBy = mineD ? (mineD.u.short || mineD.u.name) : '';
+  const home = k === 'dorm' ? dormMid : k === 'hostel' ? mid(livItem(c, 'hostel')) : mid(livItem(c, 'room'));
+  const life = mid(livItem(c, 'food')) + mid(livItem(c, 'transport')) + mid(livItem(c, 'mobile'));
+  const month = home + life, deposit = k === 'room' ? home : 0, year = month * 10 + deposit + trips * ticket;
+  const r1000 = (x) => Math.round(x / 1000) * 1000;
+  return { month: r1000(month), year: r1000(year), deposit, home, life, noHome: !home, dormBy, kind: k };
+}
+const calcHTML = (c) => { if (!livItem(c, 'food')) return '<p class="bs">Для этого города пока мало данных — посчитаем, когда соберём цены на жильё и еду.</p>'; const r = firstYear(c); return `<div class="life"><span class="cap">В месяц</span><b>≈ ${tg(r.month)} ₸</b></div><div class="life mt8"><span class="cap">Первый год, 10 месяцев${r.deposit ? ' + залог' : ''}${(S.moveTrips == null ? 2 : S.moveTrips) && (S.moveTicket || 0) ? ' + дорога домой' : ''}</span><b>≈ ${tg(r.year)} ₸</b></div>${r.noHome ? '<p class="cap mt8">Цену жилья этого вида в городе уточняем — в сумме её пока нет.</p>' : r.kind === 'dorm' ? `<p class="cap mt8">Общага — ${r.dormBy ? 'по цене ' + esc(r.dormBy) : 'середина цен вузов, где цена известна; в госвузах обычно дешевле'}.</p>` : ''}`; };
+SCREENS.city = {
+  render(p) {
+    const cs = LIV_CITIES(); const c = byId(cs, p.id) || cs[0];
+    if (!c) return { back: true, html: `<div class="pad {E}"><p class="h1">Переезд</p><div class="card mt16"><p class="bs">Собираем цены на жильё и жизнь в городах — скоро будут здесь.</p></div></div>` };
+    const unis = UNIS.filter((u) => cityOf(u) === c);
+    return {
+      back: true, key: 'city-' + c.id,
+      html: `<div class="pad {E}"><p class="h1">Переезд</p><p class="bs mt8" style="color:var(--text-2)">Сколько стоит жить студенту, кроме платы за учёбу. Цифры — вилки с годом и источником.</p>
+        <div class="chips scrollx mt12">${cs.map((x) => `<button class="chip ${x === c ? 'on' : ''}" data-a="city" data-v="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+        ${budget(c) ? `<div class="hero mt16"><p class="cap">Бюджет студента в месяц · ${esc(c.name)}</p><p class="chance mt4">${budget(c)}</p>
+          <p class="bs mt8">${c.total.estimate ? 'Это оценка по прожиточному минимуму: точных цен на жильё и еду в городе пока нет.' : 'Без платы за учёбу: жильё, еда, проезд и связь.'}</p>${c.total.note ? `<details class="more mt8"><summary class="textbtn" style="color:#111">Как посчитали</summary><p class="cap mt4">${escc(c.total.note)}</p></details>` : ''}</div>`
+          : `<div class="card mt16"><p class="bs">${c.total && c.total.note ? escc(c.total.note) : 'Бюджет города пока не считаем — мало данных.'}</p></div>`}
+        <p class="sec"><span class="h3">Из чего складывается</span></p>
+        <div class="stack">${arr(c.items).filter(hasNum).map((x) => `<div class="card"><div class="row"><span class="lbl grow">${esc(x.label)}</span><b>${rng(x.min, x.max, x.unit)}</b></div>${x.note ? `<p class="cap mt4">${escc(x.note)}</p>` : ''}${srcLine(x)}</div>`).join('')}</div>
+        ${unis.length ? `<p class="sec"><span class="h3">Общаги вузов</span></p><div class="stack">${unis.map((u) => `<button class="list-item" data-a="uni" data-v="${u.id}">${uniLogo(u)}<span class="grow"><span class="lbl" style="display:block">${esc(u.short || u.name)}</span><span class="cap" style="display:block;margin-top:2px">${esc(dormText(dormOf(u)))}</span></span><span class="chev">${ic('chev')}</span></button>`).join('')}</div>` : ''}
+        ${housingHTML(c)}
+        <p class="sec"><span class="h3">Калькулятор первого года</span>${S.pro ? '' : '<span class="badge">Pro</span>'}</p>
+        ${S.pro ? `<div class="card"><p class="cap">Где жить</p><div class="chips mt8">${[['dorm', 'Общага'], ['hostel', 'Хостел'], ['room', 'Комната']].map(([k, n]) => `<button class="chip ${(S.moveHome || 'dorm') === k ? 'on' : ''}" data-a="movehome" data-v="${k}">${n}</button>`).join('')}</div>
+            <div class="row mt12" style="gap:8px"><label class="grow cap" for="trips">Поездок домой за год</label><input class="mini" id="trips" inputmode="numeric" maxlength="2" value="${esc(S.moveTrips == null ? 2 : S.moveTrips)}"></div>
+            <div class="row mt8" style="gap:8px"><label class="grow cap" for="ticket">Билет туда и обратно, ₸</label><input class="mini" id="ticket" inputmode="numeric" maxlength="7" placeholder="0" value="${esc(S.moveTicket || '')}"></div>
+            <div class="mt16" id="calcout">${calcHTML(c)}</div><p class="cap mt8">Без платы за учёбу. Пригодится родителям — покажи им этот экран.</p></div>`
+          : `<div class="lockwrap"><div class="blur card" aria-hidden="true"><div class="life"><span class="cap">В месяц</span><b>≈ 000 000 ₸</b></div><div class="life mt8"><span class="cap">Первый год</span><b>≈ 0 000 000 ₸</b></div></div><button class="lockover2" data-a="movepro">${ic('lock')} Посчитать первый год — в Pro</button></div>`}
+        <p class="note mt16">Цены — ориентир: они меняются каждый год. Жильё с пометкой «Партнёр» — платное размещение, бронь по коду, твои контакты партнёру не передаём.</p></div>`
     };
   }
 };
@@ -1508,7 +1747,8 @@ SCREENS.uni = {
         <div class="hero mt24"><p class="cap">Шанс на грант · ${esc((byId(DIRS, m.dir) || {}).name || '')}</p>
           ${ch ? `<p class="chance mt4 pop">${cap1(ch.w)}</p>${ch.p ? `<p class="bs mt8">Твой балл — ${esc(S.profile.ent)}. Минимальный балл на грант в ${esc(ch.p.year || 'прошлом году')} — ${esc(ch.p.value)}.</p>` : ''}` : `<p class="h3 mt4">Введи балл пробника — посчитаем</p>`}
           <div class="score mt12"><label class="sr" for="ent">Балл пробника из 140</label><input id="ent" inputmode="numeric" maxlength="3" placeholder="из 140" value="${esc(S.profile.ent || '')}"><button data-a="ent">Пересчитать</button></div>
-          <p class="note mt8" style="color:#111">Это оценка, а не гарантия.${pass && pass.source ? ` Источник: <a href="${esc(pass.source)}" target="_blank" rel="noopener">${esc(host(pass.source))}</a>` : ''}</p></div>
+          <p class="note mt8" style="color:#111">Это оценка, а не гарантия.${pass && pass.year ? ` Год: ${esc(pass.year)}.` : ''}${pass && pass.source ? ` Источник: <a href="${esc(pass.source)}" target="_blank" rel="noopener">${esc(host(pass.source))}</a>` : ''}</p>
+          ${GR ? `<button class="textbtn" style="color:#111" data-a="radar">Все шансы — в грант-радаре</button>` : ''}</div>
         ${arr(t.beyond).length ? `<p class="sec"><span class="h3">Что получишь, кроме пар</span></p><div class="beyond">${t.beyond.map((x) => `<div class="by"><span class="bstar">${starSvg(3)}</span><span>${esc(x)}</span></div>`).join('')}</div>` : ''}
         ${news.length ? `<p class="sec"><span class="h3">Новости и события</span>${fol ? '' : `<button class="textbtn" style="padding:0;min-height:0" data-a="follow" data-v="${u.id}">Следить</button>`}</p><div class="stack">${news.slice(0, 4).map(newsItem).join('')}</div>` : ''}
         <p class="sec"><span class="h3">Вайб вуза</span><span class="cap">1–5</span></p>
@@ -1518,7 +1758,8 @@ SCREENS.uni = {
         ${u.admission ? `<p class="sec"><span class="h3">Поступление</span></p><div class="card"><p class="bs">${esc(u.admission.text)}</p>${u.admission.source ? `<p class="src mt8">${esc(u.admission.year || '')} · <a href="${esc(u.admission.source)}" target="_blank" rel="noopener">${esc(host(u.admission.source))}</a></p>` : ''}</div>` : ''}
         <p class="sec"><span class="h3">Деньги</span></p>
         <div class="card"><p class="lbl">${u.price ? esc(u.price.text) : 'Цену уточняем'}</p>${u.price && u.price.source ? `<p class="src mt4">${esc(u.price.year || '')} · <a href="${esc(u.price.source)}" target="_blank" rel="noopener">${esc(host(u.price.source))}</a></p>` : ''}
-          <p class="bs mt8">${u.grant ? 'Есть госгранты.' : u.grant === false ? 'Госгрантов нет.' : 'Про гранты уточняем у вуза.'} ${u.dorm ? 'Общежитие есть.' : u.dorm === false ? 'Общежития нет.' : ''}</p></div>
+          <p class="bs mt8">${u.grant ? 'Есть госгранты.' : u.grant === false ? 'Госгрантов нет.' : 'Про гранты уточняем у вуза.'} ${LIV ? '' : u.dorm ? 'Общежитие есть.' : u.dorm === false ? 'Общежития нет.' : ''}</p></div>
+        ${uniLifeHTML(u)}
         ${arr(u.facts).length ? `<p class="sec"><span class="h3">Интересное</span></p><div class="stack">${arr(u.facts).map((f) => `<div class="card"><p class="bs">${esc(f.text)}</p>${f.source ? `<p class="src mt8"><a href="${esc(f.source)}" target="_blank" rel="noopener">${esc(host(f.source))}</a></p>` : ''}</div>`).join('')}</div>` : ''}
         <button class="list-item mt24" data-a="quests"><span class="num">${ic('flag')}</span><span class="grow"><span class="lbl" style="display:block">Квест: разведка кампуса</span><span class="cap" style="display:block;margin-top:2px">Сходи, узнай, сдай мини-тест — +60 коинов</span></span><span class="chev">${ic('chev')}</span></button>
         ${arr(t.sources).length ? `<p class="sec"><span class="h3">Источники</span></p><p class="src">${t.sources.map((x) => `<a href="${esc(x)}" target="_blank" rel="noopener">${esc(host(x))}</a>`).join(' · ')}</p>` : ''}
@@ -1618,20 +1859,24 @@ SCREENS.paywall = {
   render(p) {
     const pick = p.focus === 'parent' && !p.touched ? 'parent' : S.payPick;
     const plans = [
-      ['sub', 'Подписка', '7 дней бесплатно, потом в месяц', 150],
-      ['pass', 'Пропуск «до ЕНТ»', '6 месяцев одним платежом — выгоднее подписки', 600],
+      ['sub', 'Подписка', '7 дней бесплатно, потом в месяц', 360],
+      ['pass', 'Пропуск «до ЕНТ»', '6 месяцев по цене 4 — одним платежом', 1440],
       ['parent', 'Отчёт для родителей', 'Разовая покупка · PDF', 250]
     ];
     const cur = plans.find((x) => x[0] === pick) || plans[0];
     const rows = [
       ['Вайб-тест, 5 направлений, 3 вуза', '✓', '✓'],
+      ['Вайб-дуэт с друзьями', '✓', '✓'],
       ['Дорожная карта, квесты, башня, игра', '✓', '✓'],
       ['Новости и дайджест вузов', '✓', '✓'],
       ['Пробы профессий', '1 в день', 'все сразу'],
       ['Разбор «почему тебе подходит»', 'начало', 'полностью'],
       ['Вузы в порядке под тебя', 'топ-3', 'все'],
       ['Шортлист вузов', '3', 'без лимита'],
-      ['Сравнение вузов бок о бок', '—', '✓']
+      ['Сравнение вузов бок о бок', '—', '✓'],
+      ['Грант-радар', '3 вуза', 'все + «что если»'],
+      ['Переезд: бюджет города', '✓', '✓'],
+      ['Калькулятор первого года', '—', '✓']
     ];
     return { surface: 'lime', close: true, key: 'paywall',
       html: `<div class="pad {E}" style="padding-top:16px"><span class="badge ink">7 дней бесплатно</span>
@@ -1783,7 +2028,17 @@ const A = {
       <button class="mainbtn mt16" data-a="copylink">${ic('share')} ${IN_TG ? 'Отправить друзьям' : 'Скопировать ссылку'}</button><button class="subbtn" data-a="closesheet">Сделаю скрин и закину в сторис</button>`);
   },
   copylink() { const a = myArch(); const sent = shareLink(`Мой вайб в VibeU — ${a.name}. А какой у тебя? 10 минут — и знаешь, кем стать и куда поступать.`); closeSheet(); if (!sent) toast('Ссылка скопирована'); },
-  invite() { const sent = shareLink('Пройди вайб-тест в VibeU и сравним, кто мы. 10 минут.'); if (!sent) toast('Ссылка скопирована — кидай в чат класса', 'send'); },
+  invite() {
+    if (!vibeDone({ a: vibeA() })) { toast('Сначала пройди вайб-тест — потом сравним', 'lock'); return; }
+    track('duo_share', { from: S.route.name }); closeSheet();
+    const sent = shareLink(`Мой вайб — ${myArch().name}. Пройди вайб-тест в VibeU за 3 минуты — посмотрим, какой у нас дуэт:`, duoLink());
+    if (!sent) toast('Ссылка скопирована — кинь другу', 'send');
+  },
+  duoshare(v) {
+    const f = friendBy(v); if (!f) return; const c = compat(f); track('duo_share', { from: 'compat' });
+    const sent = shareLink(`Мы с ${friendName(f)} — «${c.title}» по вайбу. А у тебя с кем дуэт? Сравни в VibeU:`, duoLink());
+    if (!sent) toast('Ссылка скопирована', 'send');
+  },
   closesheet: () => closeSheet(),
   sw(v) { swipeAnswer(v === '1'); },
   um(v) { umAnswer(v === '1'); },
@@ -1883,8 +2138,17 @@ const A = {
   ent() {
     const el = document.getElementById('ent'); const v = parseInt(el && el.value, 10);
     if (!v || v < 1 || v > 140) { toast('Балл ЕНТ — от 1 до 140', 'close'); return; }
-    S.profile.ent = v; haptic('ok'); save(); render(); toast('Шансы пересчитаны', 'check');
+    const first = !S.profile.ent; S.profile.ent = v;
+    const h = arr(S.entHist).filter((x) => x.d !== today()); h.push({ d: today(), v }); S.entHist = h.slice(-12);
+    track('ent_set', { first, from: S.route.name }); haptic('ok'); save(); render(); toast('Шансы пересчитаны', 'check');
   },
+  city(v) { const c = byId(LIV_CITIES(), v); track('move_open', { city: v }); if (S.route.name === 'city') { S.route.p = { id: v }; save(); render(); return; } go('city', { id: c ? c.id : v }); },
+  movepro() { track('move_pro_tap'); go('paywall'); },
+  movehome(v) { S.moveHome = v; save(); render(); },
+  housing(v) { track('housing_tap', { id: v }); toast('Жильё от партнёров появится к открытому запуску', 'home'); },
+  radar() { track('radar_open', { from: S.route.name === 'app' ? S.route.p.tab : S.route.name }); go('radar'); },
+  radarpro(v) { track('radar_pro_tap', { what: v }); go('paywall'); },
+  pair(v) { S.profile.pair = v; track('radar_pair', { pair: v }); save(); render(); },
   road(v) {
     if (S.road[v]) { delete S.road[v]; save(); render(); return; }
     let t; ['9', '10', '11'].forEach((k) => { t = t || arr(ROAD[k]).find((x) => x.id === v); }); t = t || S.custom.find((x) => x.id === v);
@@ -1955,17 +2219,18 @@ const A = {
   },
   'redo-vibe'() { if (vibeDone(S.vibe)) S.snap.vibe = S.vibe.a.slice(); S.vibe = { i: 0, a: [], ord: [] }; save(); go('vibe'); },
   'redo-swipe'() { if (S.swipe.i >= SW.length) S.snap.swipe = { likes: S.swipe.likes.slice(), dislikes: S.swipe.dislikes.slice() }; S.swipe = { i: 0, likes: [], dislikes: [] }; save(); go('swipe'); },
-  paywall(v) { go('paywall', v === 'parent' ? { focus: 'parent' } : {}); },
+  paywall(v) { track('paywall_open', { from: S.route.name === 'app' ? S.route.p.tab : S.route.name, what: v || null }); go('paywall', v === 'parent' ? { focus: 'parent' } : {}); },
   paypick(v) { S.payPick = v; haptic('sel'); S.route.p = Object.assign({}, S.route.p, { touched: true }); save(); render(); },
   pay(v) {
-    const n = { sub: ['VibeU Pro · подписка', 'Первые 7 дней бесплатно, потом 150 Stars в месяц', '0'], pass: ['Пропуск «до ЕНТ»', '600 Stars · 6 месяцев', '600'], parent: ['Отчёт для родителей', '250 Stars · разово', '250'] }[v];
+    track('pay_tap', { plan: v, from: (S.back[S.back.length - 1] || {}).name || null });
+    const n = { sub: ['VibeU Pro · подписка', 'Первые 7 дней бесплатно, потом 360 Stars в месяц', '0'], pass: ['Пропуск «до ЕНТ»', '1 440 Stars · 6 месяцев', '1440'], parent: ['Отчёт для родителей', '250 Stars · разово', '250'] }[v];
     sheet(`<div class="row"><img src="icon.svg" alt="" width="48" height="48" style="border-radius:14px"><div class="grow"><p class="lbl">${n[0]}</p><p class="cap mt4" style="color:#9A9A94">${n[1]}</p></div></div>
       <div class="card mt16" style="background:#262626"><div class="row"><span class="bs grow" style="color:#9A9A94">К оплате сейчас</span><span class="h3" style="display:flex;align-items:center;gap:6px;color:#D4FF00">${n[2]} <span style="width:20px;height:20px;display:inline-flex">${starIcon}</span></span></div></div>
       <p class="cap mt12" style="color:#9A9A94">Прототип: это имитация окна оплаты Telegram Stars. Ничего не списывается.</p>
       <button class="mainbtn mt16" data-a="paid" data-v="${v}">${v === 'sub' ? 'Начать пробный период' : 'Подтвердить и оплатить'}</button><button class="subbtn" style="background:#262626;color:#fff" data-a="closesheet">Отмена</button>`, 'starsheet');
   },
   paid(v) {
-    closeSheet(); if (v !== 'parent') { S.pro = true; S.proPlan = v; }
+    track('paid', { plan: v, from: (S.back[S.back.length - 1] || {}).name || null }); closeSheet(); if (v !== 'parent') { S.pro = true; S.proPlan = v; }
     haptic('ok'); save(); home(v === 'parent' ? 'path' : 'home');
     setTimeout(() => { confetti(); toast(v === 'parent' ? 'Отчёт для родителей готов — пришлём PDF в бот' : 'Pro открыт: все пробы, разборы и вузы', 'star'); }, 150);
   },
@@ -2019,6 +2284,17 @@ document.addEventListener('click', (e) => {
 });
 /* поиск вузов: обновляем только список, чтобы поле не теряло фокус */
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'trips' || e.target.id === 'ticket') {
+    const v = Math.max(0, parseInt(String(e.target.value).replace(/\D/g, ''), 10) || 0);
+    if (e.target.id === 'trips') S.moveTrips = Math.min(v, 20); else S.moveTicket = Math.min(v, 1000000);
+    save(); const o = document.getElementById('calcout'), c = byId(LIV_CITIES(), S.route.p.id) || LIV_CITIES()[0]; if (o && c) o.innerHTML = calcHTML(c);
+    return;
+  }
+  if (e.target.id === 'plus') {
+    S.radarPlus = Math.max(0, Math.min(30, parseInt(e.target.value, 10) || 0)); save();
+    const l = document.getElementById('radarlist'), v = document.getElementById('plusv'); if (l) l.innerHTML = radarLists(); if (v) v.innerHTML = plusText();
+    return;
+  }
   if (e.target.id !== 'uq') return;
   S.uniQ = e.target.value; save(); const box = document.getElementById('unilist'); if (box) box.innerHTML = uniListHTML();
 });
@@ -2041,5 +2317,17 @@ if (IN_TG) {
   } catch (e) {}
 }
 applyTheme();
+/* пришёл по ссылке друга: ?duo=… (браузер, кнопка бота) или start_param (прямая ссылка на мини-приложение) */
+(function duoIn() {
+  let code = null;
+  try { code = new URLSearchParams(location.search).get('duo'); } catch (e) {}
+  if (!code && IN_TG) { try { code = TG.initDataUnsafe && TG.initDataUnsafe.start_param; } catch (e) {} }
+  const f = duoParse(code); if (!f) return;
+  try { const u = new URL(location.href); u.searchParams.delete('duo'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) {}
+  if (f.id === duoCode()) return; /* открыл свою же ссылку */
+  S.friends = arr(S.friends).filter((x) => x.id !== f.id).concat([f]).slice(-20); S.duoIn = f.id; save();
+  track('duo_open', { arch: f.arch });
+  if (vibeDone({ a: vibeA() })) { S.back = S.onboarded ? [rootRoute()] : []; S.route = { name: 'compat', p: { id: f.id } }; save(); }
+})();
 render();
 })();
