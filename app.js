@@ -376,23 +376,60 @@ function rewardOnce(key, xp, coins, why) { if (S.paid[key]) return false; S.paid
 function markActive() { S.days[today()] = 1; }
 function streak() { let n = 0; const d = new Date(); if (!S.days[localDay(d)]) d.setDate(d.getDate() - 1); while (S.days[localDay(d)]) { n++; d.setDate(d.getDate() - 1); } return n; }
 
-/* вузы: матч по направлению, вайбу, городу и деньгам */
-function uniMatch(u) {
-  const top = dirRank().slice(0, 3).map((d) => d.id);
-  const di = top.findIndex((id) => arr(u.directions).includes(id));
-  const w = myArch().vibe || {}; let s = 0, t = 0;
-  VIBE7.forEach(([k]) => { const wk = w[k] == null ? 0.5 : w[k]; let v = (u.vibe && u.vibe[k]) || 3; if (k === 'load') v = 6 - v; /* у вуза 5 = лёгкая, у архетипа load = хочет серьёзную нагрузку */ s += wk * v; t += wk * 5; });
-  const vibe = t ? s / t : 0.6;
-  const city = S.profile.city && S.profile.city === u.city ? 1 : 0;
-  const money = S.profile.money === 'grant' && u.grant === false ? -3 : 0;
-  return { u, dir: di >= 0 ? top[di] : arr(u.directions)[0], dirOk: di >= 0, vibe, total: (di >= 0 ? (3 - di) * 2 : 0) + vibe * 4 + city * 1.2 + money };
+/* Вузы для тебя (решение основателя 14.12): сначала фильтр — у вуза есть специальности под твоё направление
+   и его профессии, потом порядок — по совпадению вайба вуза с твоим архетипом. */
+const PROF_RX = {}; PROFS.forEach((p) => { try { if (p.programKeys) PROF_RX[p.id] = new RegExp(p.programKeys, 'iu'); } catch (e) { /* битый шаблон — профессия просто не матчится */ } });
+/* программы вуза, которые ведут к профессиям направления d. Список программ в карточке неполный (5–6 штук),
+   поэтому направление, которое hunter отметил у вуза, тоже засчитывается */
+function uniSpecs(u, d) {
+  const profs = PROFS.filter((p) => p.direction === d && PROF_RX[p.id]);
+  const progs = arr(u.programs).filter((g) => profs.some((p) => PROF_RX[p.id].test(g)));
+  return { progs, ok: progs.length > 0 || arr(u.directions).includes(d) };
 }
-const vibeWord = (v) => v >= 0.74 ? 'высокий' : v >= 0.6 ? 'средний' : 'низкий';
+/* совпадение вайба 0–1. Вес архетипа = желаемый уровень блока. Недобор по важному блоку — минус,
+   «больше, чем нужно» — почти не минус. Нагрузка — в обе стороны: у вуза 5 = лёгкая, у архетипа load высокий = готов к серьёзной */
+function vibeFit(u) {
+  const w = myArch().vibe || {}; let P = 0, I = 0;
+  VIBE7.forEach(([k]) => {
+    const wk = w[k] == null ? 0.5 : w[k], x = (((u.vibe && u.vibe[k]) || 3) - 1) / 4; let pen, imp;
+    if (k === 'load') { pen = Math.abs(1 - wk - x); imp = 0.8; } else { const g = wk - x; pen = g > 0 ? g : -g * 0.2; imp = 0.3 + wk; }
+    P += pen * imp; I += imp;
+  });
+  return I ? 1 - P / I : 0.8;
+}
+/* в чём совпали: блоки, важные для архетипа, где у вуза 4–5 */
+function vibeWhy(u) {
+  const w = myArch().vibe || {};
+  return VIBE7.filter(([k]) => { const v = (u.vibe && u.vibe[k]) || 0, want = k === 'load' ? 1 - (w[k] == null ? 0.5 : w[k]) : (w[k] || 0); return want >= 0.7 && v >= 4; }).map(([, n]) => n.toLowerCase()).slice(0, 2);
+}
+function uniMatch(u, only) {
+  const top = dirRank().slice(0, 3).map((d) => d.id), dirs = only ? [only] : top;
+  let di = -1, sp = null;
+  for (let i = 0; i < dirs.length && di < 0; i++) { const x = uniSpecs(u, dirs[i]); if (x.ok) { di = i; sp = x; } }
+  const dir = di >= 0 ? dirs[di] : arr(u.directions)[0];
+  return {
+    u, dir, dirOk: di >= 0, di: di < 0 ? 9 : only ? Math.max(0, top.indexOf(only)) : di, progs: sp ? sp.progs : [],
+    vibe: vibeFit(u), why: vibeWhy(u),
+    stop: S.profile.money === 'grant' && u.grant === false ? 1 : 0, /* нужен грант, а грантов нет — в конец */
+    far: tier(u) === 3 && S.profile.city !== u.city ? 1 : 0 /* основатель 13.12: региональные — в конце, если ты не из этого города */
+  };
+}
+const vibeWord = (v) => v >= 0.87 ? 'высокий' : v >= 0.8 ? 'средний' : 'низкий';
+const vibeOk = (v) => v >= 0.8;
 /* Основатель 13.12: сначала вузы, которые на слуху; региональные (tier 3) — в конце списка */
 const tier = (u) => u.tier || 1;
-/* Платное продвижение («Партнёр») — закреплено первым и всегда помечено. Сейчас META — пример для презентации */
+/* Платное продвижение («Партнёр») — первое в своей группе и всегда помечено. Фильтр по специальностям не обходит:
+   нет нужных специальностей — платный вуз в «Для тебя» не попадает. Сейчас META — пример для презентации */
 const promo = (u) => !!(u && u.promo);
-function ranked() { return UNIS.map(uniMatch).sort((a, b) => promo(b.u) - promo(a.u) || (tier(a.u) === 3) - (tier(b.u) === 3) || b.total - a.total); }
+const byVibe = (a, b) => promo(b.u) - promo(a.u) || a.stop - b.stop || a.far - b.far || b.vibe - a.vibe;
+/* only = id направления: только вузы с его специальностями. Без only — все вузы: группы по твоим направлениям, внутри — по вайбу */
+function ranked(only) {
+  const all = UNIS.map((u) => uniMatch(u, only));
+  return only ? all.filter((m) => m.dirOk).sort(byVibe) : all.sort((a, b) => a.di - b.di || byVibe(a, b));
+}
+/* направление во вкладке «Для тебя»: выбранное из твоего топ-3, по умолчанию — главное */
+function uniDir() { const top = dirRank().slice(0, 3).map((d) => d.id); return top.includes(S.uniDir) ? S.uniDir : top[0]; }
+const progLine = (m) => m.progs.length ? `<p class="cap mt8 progs">${ic('check', 3)}<span>Есть: ${m.progs.slice(0, 3).map(esc).join(' · ')}</span></p>` : '';
 function passFor(u, dir) { const ps = u.passScores || {}; return ps[dir] || ps[Object.keys(ps)[0]] || null; }
 function chance(u, dir) {
   const ent = Number(S.profile.ent); if (!ent) return null;
@@ -578,7 +615,7 @@ const photoOf = (u) => (MEDIA[u.id] && MEDIA[u.id].photo) || null;
 const logoOf = (u) => (MEDIA[u.id] && MEDIA[u.id].logo) || null;
 function uniLogo(u, cls) {
   const l = logoOf(u);
-  return `<span class="ulogo ${cls || ''} ${l ? '' : 'txt'}">${l ? `<img src="${esc(l.file)}" alt="Логотип ${esc(u.short || u.name)}" loading="lazy">` : esc(u.short || '')}</span>`;
+  return `<span class="ulogo ${cls || ''} ${l ? (l.dark ? 'dk' : '') : 'txt'}">${l ? `<img src="${esc(l.file)}" alt="Логотип ${esc(u.short || u.name)}" loading="lazy">` : esc(u.short || '')}</span>`;
 }
 function uniPhoto(u, big, link) {
   const pf = photoOf(u);
@@ -594,9 +631,9 @@ function uniCard(m) {
     ${promo(u) ? `<p style="margin-bottom:6px">${partnerTag(true)}</p>` : ''}<p class="lbl">${esc(u.name)}</p>${UT[u.id] && UT[u.id].tagline ? `<p class="bs mt4">${esc(UT[u.id].tagline)}</p>` : ''}<p class="cap mt4">${esc(u.city)} · ${esc(u.type || '')}</p>
     <div class="match">
       <span class="mt ${m.dirOk ? 'ok' : ''}">${ic(m.dir || 'uni')} ${esc(dir ? dir.name : 'Направление')}</span>
-      <span class="mt ${m.vibe >= 0.6 ? 'ok' : ''}">Вайб: ${vibeWord(m.vibe)}</span>
+      <span class="mt ${vibeOk(m.vibe) ? 'ok' : ''}">Вайб: ${vibeWord(m.vibe)}</span>
       <span class="mt ${ch ? ch.cls : ''}">${ch ? 'Грант: ' + ch.w : 'Грант: введи балл'}</span>${u.dorm ? '<span class="mt">Общага</span>' : ''}
-    </div></button></div>`;
+    </div>${progLine(m)}${m.why.length ? `<p class="cap mt4">Совпадает по вайбу: ${esc(m.why.join(', '))}</p>` : ''}</button></div>`;
 }
 const scoreBox = (hero) => `<div class="${hero ? 'hero' : 'card'}">
   <p class="h3">${S.profile.ent ? 'Твой балл пробника: ' + esc(S.profile.ent) : 'Знаешь балл пробного ЕНТ?'}</p>
@@ -872,12 +909,11 @@ SCREENS.dirres = {
 /* Первые 3 вуза */
 SCREENS.unires = {
   render() {
-    const top = ranked().slice(0, 3), d = dirRank()[0];
-    const city = S.profile.city && !['Другой город', 'Село или посёлок'].includes(S.profile.city);
+    const d = dirRank()[0], main = d ? ranked(d.id) : [], top = main.concat(ranked().filter((m) => !main.some((x) => x.u.id === m.u.id))).slice(0, 3);
     return {
       back: true,
       html: `<div class="pad {E}">${journey(3)}<p class="h1 mt24">Первые 3 вуза для тебя</p>
-        <p class="bs mt8" style="color:var(--text-2)">По направлению «${esc(d ? d.name : '')}», твоему вайбу${city ? ' и городу' : ''}. Жми на сердечко — будем присылать новости этих вузов.</p>
+        <p class="bs mt8" style="color:var(--text-2)">Отобрали вузы, где учат на «${esc(d ? d.name : '')}», и поставили их по совпадению с твоим вайбом «${esc(myArch().name)}». Жми на сердечко — будем присылать новости этих вузов.</p>
         <div class="stack mt16" style="gap:12px">${top.map((m) => uniCard(m)).join('')}</div>
         <div class="mt16">${scoreBox(true)}</div></div>`,
       main: { text: 'Дальше: что делать сейчас?', a: 'stagego', v: 'stage4' }
@@ -1028,7 +1064,7 @@ TABS.profs = () => {
 };
 /* список вузов вынесен отдельно: поиск обновляет только его, поле ввода не теряет фокус */
 function uniListHTML() {
-  const t = S.uniTab; let list = ranked();
+  const t = S.uniTab; let list = t === 'for' ? ranked(uniDir()) : ranked();
   if (t === 'fav') list = list.filter((m) => S.favs.includes(m.u.id));
   if (t === 'all') list = UNIS.map(uniMatch).sort((a, b) => promo(b.u) - promo(a.u) || tier(a.u) - tier(b.u) || a.u.name.localeCompare(b.u.name, 'ru'));
   if (S.uniCity) list = list.filter((m) => m.u.city === S.uniCity);
@@ -1060,18 +1096,20 @@ TABS.unis = () => {
         <p class="note mt16">Новости и события — из официальных источников вузов, ссылка в каждой карточке.</p></div>`
     };
   }
-  const head = { for: 'Подобрали под твоё направление, вайб и город.', all: `Все ${UNIS.length} ${plural(UNIS.length, 'вуз', 'вуза', 'вузов')}: сначала те, что на слуху.`, fav: 'Твой шортлист: за этими вузами следим и считаем шанс на грант.' }[t] || '';
+  const ud = byId(DIRS, uniDir()), udProfs = PROFS.filter((p) => ud && p.direction === ud.id).map((p) => p.name.toLowerCase());
+  const head = { for: ud ? `Только вузы, где учат на «${ud.name}»${udProfs.length ? ' — ' + udProfs.join(', ') : ''}. Порядок — по совпадению с твоим вайбом «${myArch().name}».` : 'Подобрали под твоё направление и вайб.', all: `Все ${UNIS.length} ${plural(UNIS.length, 'вуз', 'вуза', 'вузов')}: сначала те, что на слуху.`, fav: 'Твой шортлист: за этими вузами следим и считаем шанс на грант.' }[t] || '';
   return {
     key: 'app-unis-' + t,
     html: `<div class="pad {E}"><p class="h1">Университеты</p>${segs}
       <p class="bs mt12" style="color:var(--text-2)">${head}</p>
+      ${t === 'for' ? `<div class="chips scrollx mt12" aria-label="Твои направления">${dirRank().slice(0, 3).map((d, i) => `<button class="chip ${uniDir() === d.id ? 'on' : ''}" data-a="unidir" data-v="${d.id}">${ic(d.id)} ${esc(d.name)}${i === 0 ? ' · главное' : ''}</button>`).join('')}</div>` : ''}
       ${t === 'all' ? `<label class="search mt12">${ic('search')}<span class="sr">Поиск вуза</span><input id="uq" type="search" placeholder="Название, город или программа" value="${esc(S.uniQ || '')}" autocomplete="off"></label>` : ''}
       <div class="chips scrollx mt12"><button class="chip ${!S.uniCity ? 'on' : ''}" data-a="unicity" data-v="">Все города</button>${cities.map((c) => `<button class="chip ${S.uniCity === c ? 'on' : ''}" data-a="unicity" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
       ${t === 'for' ? `<button class="umhero mt16" data-a="umatch"><span class="umst">${ic('heart')}</span><span class="grow"><span class="lbl" style="display:block">Вуз-матч</span><span class="cap" style="display:block;margin-top:2px;color:inherit;opacity:.7">${umDeck().length ? `Листай ${umDeck().length} ${plural(umDeck().length, 'вуз', 'вуза', 'вузов')}: зайдёт или мимо` : `Мэтчей: ${S.umatch.likes.length} — посмотреть`}</span></span>${ic('chev')}</button>` : ''}
       ${S.profile.ent || t !== 'for' ? '' : `<div class="mt16">${scoreBox(true)}</div>`}
       ${t === 'fav' && S.favs.length >= 2 ? `<button class="mainbtn mt16" data-a="compare">${ic('scale2')} Сравнить вузы бок о бок${S.pro ? '' : ' · Pro'}</button>` : ''}
       <div class="stack mt16" style="gap:12px" id="unilist">${uniListHTML()}</div>
-      <p class="note mt16">Порядок «Для тебя» формируют твой профиль и данные о вузах. Исключение — платное место: оно стоит первым и всегда помечено «Партнёр».</p></div>`
+      <p class="note mt16">«Для тебя»: сначала отбираем вузы со специальностями под направление, потом ставим по вайбу. Вайб вузов — предварительные оценки, уточняем по отзывам студентов. Платное место стоит первым и всегда помечено «Партнёр», но без нужных специальностей в список не попадает.</p></div>`
   };
 };
 TABS.path = () => {
@@ -1466,7 +1504,7 @@ SCREENS.uni = {
         ${t.tagline ? `<p class="h3 mt16">${esc(t.tagline)}</p>` : ''}${t.about ? `<p class="body mt8">${esc(t.about)}</p>` : ''}
         ${t.forWho ? `<p class="forwho mt12">${ic('heart')}<span>${esc(t.forWho)}</span></p>` : ''}
         <div class="links mt12"><button class="follow ${fol ? 'on' : ''}" data-a="follow" data-v="${u.id}">${ic('bell')} ${fol ? 'Слежу' : 'Следить'}</button>${links.map(([url, i, n]) => `<a class="follow" href="${esc(url)}" target="_blank" rel="noopener">${ic(i)} ${n}</a>`).join('')}</div>
-        <div class="match"><span class="mt ${m.dirOk ? 'ok' : ''}">${ic(m.dir || 'uni')} ${esc((byId(DIRS, m.dir) || {}).name || '')}</span><span class="mt ${m.vibe >= 0.6 ? 'ok' : ''}">Вайб: ${vibeWord(m.vibe)}</span>${u.dorm ? '<span class="mt">Общага есть</span>' : u.dorm === false ? '<span class="mt">Без общаги</span>' : ''}${u.grant ? '<span class="mt">Есть гранты</span>' : ''}</div>
+        <div class="match"><span class="mt ${m.dirOk ? 'ok' : ''}">${ic(m.dir || 'uni')} ${esc((byId(DIRS, m.dir) || {}).name || '')}</span><span class="mt ${vibeOk(m.vibe) ? 'ok' : ''}">Вайб: ${vibeWord(m.vibe)}</span>${u.dorm ? '<span class="mt">Общага есть</span>' : u.dorm === false ? '<span class="mt">Без общаги</span>' : ''}${u.grant ? '<span class="mt">Есть гранты</span>' : ''}</div>${progLine(m)}${m.why.length ? `<p class="cap mt4">Совпадает по вайбу: ${esc(m.why.join(', '))}</p>` : ''}
         <div class="hero mt24"><p class="cap">Шанс на грант · ${esc((byId(DIRS, m.dir) || {}).name || '')}</p>
           ${ch ? `<p class="chance mt4 pop">${cap1(ch.w)}</p>${ch.p ? `<p class="bs mt8">Твой балл — ${esc(S.profile.ent)}. Минимальный балл на грант в ${esc(ch.p.year || 'прошлом году')} — ${esc(ch.p.value)}.</p>` : ''}` : `<p class="h3 mt4">Введи балл пробника — посчитаем</p>`}
           <div class="score mt12"><label class="sr" for="ent">Балл пробника из 140</label><input id="ent" inputmode="numeric" maxlength="3" placeholder="из 140" value="${esc(S.profile.ent || '')}"><button data-a="ent">Пересчитать</button></div>
@@ -1766,6 +1804,7 @@ const A = {
   dirf(v) { S.dirFilter = v; save(); render(); },
   unitab(v) { S.uniTab = v; save(); render(); },
   unicity(v) { S.uniCity = v || null; save(); render(); },
+  unidir(v) { S.uniDir = v; save(); render(); },
   feedf(v) { S.feedF = v; save(); render(); },
   questf(v) { S.questF = v; save(); render(); },
   roadg(v) { S.roadGrade = v; save(); render(); },
