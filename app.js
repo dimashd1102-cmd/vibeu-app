@@ -414,6 +414,8 @@ function uniSpecs(u, d) {
 /* совпадение вайба 0–1. Вес архетипа = желаемый уровень блока. Недобор по важному блоку — минус,
    «больше, чем нужно» — почти не минус. Нагрузка — в обе стороны: у вуза 5 = лёгкая, у архетипа load высокий = готов к серьёзной */
 function vibeFit(u) {
+  /* нет оценок вуза (до анкеты студентов, решение 15.12) — null: «нет данных», в сортировке не участвует */
+  if (!u.vibe || !VIBE7.some(([k]) => u.vibe[k])) return null;
   const w = myArch().vibe || {}; let P = 0, I = 0;
   VIBE7.forEach(([k]) => {
     const wk = w[k] == null ? 0.5 : w[k], x = (((u.vibe && u.vibe[k]) || 3) - 1) / 4; let pen, imp;
@@ -439,8 +441,10 @@ function uniMatch(u, only) {
     far: tier(u) === 3 && S.profile.city !== u.city ? 1 : 0 /* основатель 13.12: региональные — в конце, если ты не из этого города */
   };
 }
-const vibeWord = (v) => v >= 0.87 ? 'высокий' : v >= 0.8 ? 'средний' : 'низкий';
-const vibeOk = (v) => v >= 0.8;
+/* есть ли у вузов оценки вайба (до анкеты студентов — нет, решение 15.12) */
+const vibeData = () => UNIS.some((u) => u.vibe && VIBE7.some(([k]) => u.vibe[k]));
+const vibeWord = (v) => v == null ? 'нет данных' : v >= 0.87 ? 'высокий' : v >= 0.8 ? 'средний' : 'низкий';
+const vibeOk = (v) => v != null && v >= 0.8;
 /* Основатель 13.12: сначала вузы, которые на слуху; региональные (tier 3) — в конце списка */
 const tier = (u) => u.tier || 1;
 /* Платное продвижение («Партнёр») — первое в своей группе и всегда помечено. Фильтр по специальностям не обходит:
@@ -1055,7 +1059,7 @@ SCREENS.unires = {
     return {
       back: true,
       html: `<div class="pad {E}">${journey(3)}<p class="h1 mt24">Первые 3 вуза для тебя</p>
-        <p class="bs mt8" style="color:var(--text-2)">Отобрали вузы, где учат на «${esc(d ? d.name : '')}», и поставили их по совпадению с твоим вайбом «${esc(myArch().name)}». Жми на сердечко — будем присылать новости этих вузов.</p>
+        <p class="bs mt8" style="color:var(--text-2)">Отобрали вузы, где учат на «${esc(d ? d.name : '')}», ${vibeData() ? `и поставили их по совпадению с твоим вайбом «${esc(myArch().name)}»` : 'сначала те, что на слуху. Совпадение по вайбу добавим, когда соберём отзывы студентов'}. Жми на сердечко — будем присылать новости этих вузов.</p>
         <div class="stack mt16" style="gap:12px">${top.map((m) => uniCard(m)).join('')}</div>
         <div class="mt16">${scoreBox(true)}</div></div>`,
       main: { text: 'Дальше: что делать сейчас?', a: 'stagego', v: 'stage4' }
@@ -1239,7 +1243,7 @@ TABS.unis = () => {
     };
   }
   const ud = byId(DIRS, uniDir()), udProfs = PROFS.filter((p) => ud && p.direction === ud.id).map((p) => p.name.toLowerCase());
-  const head = { for: ud ? `Только вузы, где учат на «${ud.name}»${udProfs.length ? ' — ' + udProfs.join(', ') : ''}. Порядок — по совпадению с твоим вайбом «${myArch().name}».` : 'Подобрали под твоё направление и вайб.', all: `Все ${UNIS.length} ${plural(UNIS.length, 'вуз', 'вуза', 'вузов')}: сначала те, что на слуху.`, fav: 'Твой шортлист: за этими вузами следим и считаем шанс на грант.' }[t] || '';
+  const head = { for: ud ? `Только вузы, где учат на «${ud.name}»${udProfs.length ? ' — ' + udProfs.join(', ') : ''}. ${vibeData() ? `Порядок — по совпадению с твоим вайбом «${myArch().name}».` : 'Сначала те, что на слуху.'}` : (vibeData() ? 'Подобрали под твоё направление и вайб.' : 'Подобрали под твоё направление.'), all: `Все ${UNIS.length} ${plural(UNIS.length, 'вуз', 'вуза', 'вузов')}: сначала те, что на слуху.`, fav: 'Твой шортлист: за этими вузами следим и считаем шанс на грант.' }[t] || '';
   return {
     key: 'app-unis-' + t,
     html: `<div class="pad {E}"><p class="h1">Университеты</p>${segs}
@@ -1252,7 +1256,7 @@ TABS.unis = () => {
       ${t === 'for' && LIV_CITIES().length ? `<button class="list-item mt12" data-a="city" data-v="${(cityOf(byId(UNIS, myUnis()[0])) || LIV_CITIES()[0]).id}"><span class="num">${ic('home')}</span><span class="grow"><span class="lbl" style="display:block">Переезд</span><span class="cap" style="display:block;margin-top:2px">Сколько стоит жить студенту и какие общаги</span></span><span class="chev">${ic('chev')}</span></button>` : ''}
       ${t === 'fav' && S.favs.length >= 2 ? `<button class="mainbtn mt16" data-a="compare">${ic('scale2')} Сравнить вузы бок о бок${S.pro ? '' : ' · Pro'}</button>` : ''}
       <div class="stack mt16" style="gap:12px" id="unilist">${uniListHTML()}</div>
-      <p class="note mt16">«Для тебя»: сначала отбираем вузы со специальностями под направление, потом ставим по вайбу. Вайб вузов — предварительные оценки, уточняем по отзывам студентов. Платное место стоит первым и всегда помечено «Партнёр», но без нужных специальностей в список не попадает.</p></div>`
+      <p class="note mt16">«Для тебя»: сначала отбираем вузы со специальностями под направление, ${vibeData() ? 'потом ставим по вайбу. Вайб вузов — предварительные оценки, уточняем по отзывам студентов.' : 'потом — сначала вузы на слуху. Вайб вузов покажем, когда соберём отзывы студентов.'} Платное место стоит первым и всегда помечено «Партнёр», но без нужных специальностей в список не попадает.</p></div>`
   };
 };
 TABS.path = () => {
@@ -1906,9 +1910,9 @@ SCREENS.uni = {
           ${GR ? `<button class="textbtn" style="color:#111" data-a="radar">Открыть грант-радар</button>` : ''}</div>
         ${arr(t.beyond).length ? `<p class="sec"><span class="h3">Что получишь, кроме пар</span></p><div class="beyond">${t.beyond.map((x) => `<div class="by"><span class="bstar">${starSvg(3)}</span><span>${esc(x)}</span></div>`).join('')}</div>` : ''}
         ${news.length ? `<p class="sec"><span class="h3">Новости и события</span>${fol ? '' : `<button class="textbtn" style="padding:0;min-height:0" data-a="follow" data-v="${u.id}">Следить</button>`}</p><div class="stack">${news.slice(0, 4).map(newsItem).join('')}</div>` : ''}
-        <p class="sec"><span class="h3">Вайб вуза</span><span class="cap">1–5</span></p>
+        ${vibeFit(u) == null ? `<p class="sec"><span class="h3">Вайб вуза</span></p><div class="card"><p class="bs">Пока нет данных. Соберём отзывы студентов — покажем вайб по 7 блокам: студжизнь, атмосфера, кампус и другие.</p></div>` : `<p class="sec"><span class="h3">Вайб вуза</span><span class="cap">1–5</span></p>
         <div class="card vibe7">${VIBE7.map(([k, n]) => { const v = (u.vibe && u.vibe[k]) || 0; return `<div class="v7"><span>${n}${(w[k] || 0) >= 0.7 ? ' <b title="важно для твоего вайба">*</b>' : ''}</span><span class="dots">${[1, 2, 3, 4, 5].map((x) => `<i class="${x <= v ? 'on' : ''}"></i>`).join('')}</span></div>`; }).join('')}
-          <p class="cap">* — важно для твоего вайба. Оценки предварительные: уточняем по отзывам студентов.</p></div>
+          <p class="cap">* — важно для твоего вайба. Оценки предварительные: уточняем по отзывам студентов.</p></div>`}
         ${arr(u.programs).length ? `<p class="sec"><span class="h3">Программы</span></p><div class="chips">${arr(u.programs).map((x) => `<span class="chip" style="display:inline-flex;align-items:center;height:auto;min-height:36px;padding:8px 14px">${esc(x)}</span>`).join('')}</div>` : ''}
         ${u.admission ? `<p class="sec"><span class="h3">Поступление</span></p><div class="card"><p class="bs">${esc(u.admission.text)}</p>${u.admission.source ? `<p class="src mt8">${esc(u.admission.year || '')} · <a href="${esc(u.admission.source)}" target="_blank" rel="noopener">${esc(host(u.admission.source))}</a></p>` : ''}</div>` : ''}
         <p class="sec"><span class="h3">Деньги</span></p>
