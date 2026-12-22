@@ -1097,3 +1097,82 @@ button.cpin{pointer-events:auto}button.cpin::before{content:"";position:absolute
 #pins{transition:opacity .15s}
 .nstep.slim .nrew{text-align:left}
 .card .chip:not(.on){background:var(--surface-2)}
+
+/* 23.12 (вечер): главная блоками. У блока — крупный заголовок и строка «о чём он»; внутри сетка 2 колонки,
+   лайм только у дела на сейчас и у выполненного */
+.blk{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:2px 12px;margin:40px 0 14px}
+.blk.first{margin-top:2px}
+.blk h2{margin:0;font:800 27px/31px var(--vu-font);letter-spacing:-.03em}
+.blk p{grid-column:1/-1;margin:0;font:400 15px/20px var(--vu-font);color:var(--text-2)}
+.blk .textbtn{padding:0;min-height:0;position:relative}.blk .textbtn::before{content:"";position:absolute;inset:-14px -10px}
+.dots3{display:flex;gap:5px;align-self:center}.dots3 i{width:11px;height:11px;border-radius:50%;background:var(--surface-2);box-shadow:inset 0 0 0 1.5px var(--border)}.dots3 i.on{background:var(--vu-lime);box-shadow:inset 0 0 0 1.5px rgba(17,17,17,.16)}
+.now{position:relative;display:block;width:100%;min-height:178px;padding:18px;text-align:left;overflow:hidden;border-radius:28px}
+.now-t{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:64%;min-height:142px}
+.now-t .cap{opacity:.7}.now-t .h2{font-size:27px;line-height:29px;letter-spacing:-.03em}.now-t .bs{line-height:19px;font-size:15px}
+.now-b{display:inline-flex;align-items:center;gap:6px;margin-top:auto;height:44px;padding:0 14px 0 18px;border-radius:99px;background:#111;color:#fff;font:600 16px/20px var(--vu-font)}.now-b svg{width:18px;height:18px;color:var(--vu-lime)}
+.now-f{position:absolute;right:-14px;top:14px;width:176px;pointer-events:none}.now-f svg{display:block;width:100%;height:auto}
+.bento{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bt{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;min-height:148px;padding:16px;border-radius:24px;background:var(--surface);color:var(--text);text-align:left;overflow:hidden;transition:transform var(--fast) var(--ease)}
+.bt:active,.match:active,.now:active{transform:scale(.985)}
+.bt.w{grid-column:1/-1;min-height:0}
+.bt>b,.bt-h>b,.bt .grow>b{font:650 17px/21px var(--vu-font);letter-spacing:-.01em}
+.bt>span:not(.big):not(.bt-h):not(.q15):not(.track):not(.coin):not(.grow):not(.cap),.bt .grow>span{font:400 14px/18px var(--vu-font);color:var(--text-2)}
+.bt .big{margin-top:auto;font:800 46px/46px var(--vu-font);letter-spacing:-.045em;font-variant-numeric:tabular-nums}.bt .big small{font-size:20px;letter-spacing:-.02em;color:var(--text-2);font-weight:650;margin-left:2px}
+.bt .big.word{font-size:27px;line-height:32px;letter-spacing:-.03em;padding-bottom:4px}
+.bt.sm{min-height:112px}.bt.sm>svg{width:24px;height:24px;margin-bottom:auto}.bt.sm.w{min-height:0}
+.bt.done>svg{padding:4px;border-radius:50%;background:var(--vu-lime);color:#111}.bt.done>b{color:var(--text-2)}
+.bt-h{display:flex;align-items:center;justify-content:space-between;width:100%}.bt-h>svg,.shopb>svg{width:18px;height:18px;color:var(--text-2);flex:none}
+.q15{display:grid;grid-template-columns:repeat(15,1fr);gap:4px;width:100%;margin-top:14px}.q15 i{height:22px;border-radius:5px;background:var(--surface-2)}.q15 i:nth-child(6),.q15 i:nth-child(10){margin-left:5px}.q15 i.on{background:var(--vu-lime);box-shadow:inset 0 0 0 1px rgba(17,17,17,.14)}
+.dirs .dir1{width:48px;height:48px;border-radius:16px;background:var(--vu-lime);color:#111;display:flex;align-items:center;justify-content:center;margin-bottom:12px}.dirs .dir1 svg{width:26px;height:26px}
+.dirs .xl{font:750 24px/28px var(--vu-font);letter-spacing:-.025em}
+.match{display:block;width:100%;border-radius:24px;overflow:hidden;background:var(--surface);color:var(--text);text-align:left;transition:transform var(--fast) var(--ease)}
+.match-p{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:3px;height:190px;background:var(--bg)}.match-p img{width:100%;height:100%;min-height:0;object-fit:cover;display:block;background:var(--surface-2)}.match-p img:first-child{grid-row:1/3}
+.match-t{display:flex;align-items:center;gap:12px;padding:14px 16px}.match-t b{display:block;font:650 17px/21px var(--vu-font)}.match-t .grow>span{display:block;margin-top:2px;font:400 14px/18px var(--vu-font);color:var(--text-2)}
+.match-t>i{width:46px;height:46px;flex:none;border-radius:50%;background:var(--vu-lime);color:#111;display:flex;align-items:center;justify-content:center}.match-t>i svg{width:24px;height:24px}
+.track{position:relative;align-self:stretch;height:98px;margin:-16px -16px 10px;background:var(--vu-lime);color:#111;overflow:hidden}
+.track::after{content:"";position:absolute;left:0;width:200%;bottom:16px;height:3px;background:repeating-linear-gradient(90deg,#111 0 26px,transparent 26px 38px);animation:trk 1.1s linear infinite}
+@keyframes trk{to{transform:translateX(-38px)}}
+.track .rn{position:absolute;left:22px;bottom:14px;width:78px;z-index:1;animation:rnj .55s ease-in-out infinite alternate}.track .rn svg{display:block;width:100%;height:auto}
+@keyframes rnj{to{transform:translateY(-7px) rotate(3deg)}}
+.track>svg{position:absolute;width:22px;height:22px}.track>svg:nth-of-type(1){left:44%;top:20px}.track>svg:nth-of-type(2){left:58%;top:40px}.track>svg:nth-of-type(3){left:73%;top:22px}.track>svg:nth-of-type(4){left:88%;top:44px}
+.shopb{flex-direction:row;align-items:center;gap:14px}.shopb .coin{width:40px;height:40px}.shopb .grow>*{display:block}
+.pollc{border-radius:24px}.pollc .ab button{text-align:center}
+.factd{margin:24px 0 0;font:400 15px/21px var(--vu-font);color:var(--text-2)}.factd b{color:var(--text);font-weight:650}
+.demot{color:var(--text-2)}
+.ab.big{display:grid;gap:8px;grid-template-columns:1fr}.ab.big button{min-height:56px;font-size:16px;line-height:21px;padding:14px 16px}
+.home .news{border-radius:24px;padding:14px 16px}
+/* шапка главной: пролистал город — становится сплошной, макет из-под неё не торчит */
+.hud{position:relative;z-index:2;padding-bottom:8px;margin-bottom:-8px;transition:background .18s}
+.oncity.solid>.hud{background:var(--bg);pointer-events:auto}
+.cityopen{position:absolute;right:12px;top:calc(54% - 58px);display:inline-flex;align-items:center;gap:7px;height:44px;padding:0 16px 0 13px;border-radius:99px;background:rgba(34,36,41,.92);color:#fff;font:600 15px/20px var(--vu-font)}.cityopen svg{width:18px;height:18px;color:var(--vu-lime)}
+
+/* город на весь экран */
+.cvz{position:absolute;right:12px;top:50%;transform:translateY(-70%);display:grid;gap:8px}
+.cvz button{width:48px;height:48px;border-radius:50%;background:rgba(34,36,41,.92);color:#fff;display:flex;align-items:center;justify-content:center}.cvz svg{width:22px;height:22px}.cvz button[disabled]{visibility:hidden}
+.c-panel.cv{padding-top:18px}.c-panel.cv .c-h2{margin-bottom:6px}.c-panel.cv .c-p{font-size:15px;line-height:20px;margin-bottom:12px}
+.cv-l{display:flex;gap:8px;overflow-x:auto;margin:12px -18px 0;padding:0 18px;scrollbar-width:none}.cv-l::-webkit-scrollbar{display:none}
+.cv-l button{flex:none;min-height:44px;padding:0 15px;border-radius:99px;background:#222429;color:#fff;font:600 14.5px/18px var(--vu-font);white-space:nowrap}.cv-l .on{background:#fff;color:#111}
+
+/* обучение */
+#guide{position:absolute;inset:0;z-index:40;overflow:hidden}
+.g-hole{position:absolute;left:8px;top:40%;width:60px;height:60px;border-radius:26px;box-shadow:0 0 0 2000px rgba(8,9,10,.76),inset 0 0 0 2.5px var(--vu-lime);opacity:0;transition:top .5s var(--ease),left .5s var(--ease),width .5s var(--ease),height .5s var(--ease),opacity .25s}
+#guide.on .g-hole{opacity:1}
+.g-card{position:absolute;left:12px;right:12px;padding:16px;border-radius:26px;background:var(--vu-lime);color:#111;opacity:0;transform:translateY(14px) scale(.97);transition:opacity .22s,transform .38s var(--ease);pointer-events:none}
+.g-card.in{opacity:1;transform:none;pointer-events:auto}
+.g-top{display:grid;grid-template-columns:72px 1fr;gap:14px;align-items:start}.g-top svg{width:72px;height:auto;animation:rnj 1.1s ease-in-out infinite alternate}
+.g-h{margin:0 0 4px;font:750 20px/24px var(--vu-font);letter-spacing:-.02em}.g-t{margin:0;font:400 15px/20px var(--vu-font)}
+.g-d{display:flex;gap:4px;margin:14px 0 12px}.g-d i{flex:1;height:4px;border-radius:4px;background:rgba(17,17,17,.18)}.g-d i.on{background:#111}
+.g-b{display:flex;gap:8px}.g-b button{flex:1;height:50px;border-radius:99px;font:600 16px/20px var(--vu-font);background:rgba(17,17,17,.08);color:#111}.g-b .go{background:#111;color:#fff}
+.g-fin{position:absolute;z-index:2;width:58px;height:58px;margin:0 0 0 -20px;opacity:0;pointer-events:none;transition:left .5s var(--ease),top .5s var(--ease),opacity .2s}
+.g-fin svg{width:100%;height:100%;overflow:visible}.g-fin path{fill:#fff;stroke:#111;stroke-width:2.6;stroke-linejoin:round}
+.g-rp{fill:none;stroke:var(--vu-lime);stroke-width:3;opacity:0;transform-origin:17px 12px}
+.g-fin.go svg{animation:gtap .24s ease-in-out}.g-fin.go .g-rp{animation:grip .5s ease-out}
+@keyframes gtap{50%{transform:scale(.86)}}
+@keyframes grip{0%{opacity:1;transform:scale(.5)}100%{opacity:0;transform:scale(2.4)}}
+.g-fin.swipe svg{animation:gsw 2s ease-in-out infinite}
+@keyframes gsw{0%,100%{transform:translateX(-64px)}50%{transform:translateX(64px)}}
+.bento>.bt:not(.w):not(.sm)>span:last-child{min-height:36px}
+/* осмотр: палец, начавший на подписи, тоже крутит город; нажатие по подписи ловим сами */
+.cvon #pins button.cpin{pointer-events:none}
+.ab.big button:not(.on){background:var(--surface-2)}
+.dots3 i{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--text-2) 45%,transparent)}

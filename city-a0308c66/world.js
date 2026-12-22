@@ -249,22 +249,71 @@ export const setUI = (h, t = 0) => { uiH = h; topH = t; };
 export const viewAll = (o = {}) => { Object.assign(goal, HOME, o); speed = o.speed || 2.2; };
 export const viewPlot = (id, k = 0.55, o = {}) => { const p = focusPos(id); Object.assign(goal, HOME, { x: p.x * 0.85, y: 0.9, z: p.z * 0.92, k, el: 0.6 }, o); speed = o.speed || 2.4; };
 export const orbit = (on) => (swing = on ? 1 : 0);
-const ptr = new Map(); let pinch = 0, moved = 0; export let onPick = null; export const pick = (f) => (onPick = f); export let free = false; export const setFree = (v) => (free = v);
+const ptr = new Map(); let pinch = null, moved = 0; export let onPick = null; export const pick = (f) => (onPick = f); 
+/* осмотр на весь экран: один палец крутит, два приближают к месту между пальцами, двигают и поворачивают.
+   Выбранное здание становится осью вращения, соседи, которые его заслоняют, приседают */
+export let free = false, focusId = null, onFocus = null, onPinch = null; let spinV = 0, moveT = 0, twist = 0, pinched = false;
+export const pinchDo = (f) => (onPinch = f);
+let tapFree = null; export const setFree = (v, f, t) => { free = !!v; onFocus = free ? f || null : null; tapFree = free ? t || null : null; spinV = 0; if (!free) focusId = null; };
+const TAN = Math.tan(camera.fov * PI / 360);
+const fit = () => { const vis = Math.max(240, VH - uiNow - topNow); return Math.max(7.5 / (TAN * camera.aspect), 10.6 / (TAN * vis / VH)); };
+const lim = () => (free ? [0.12, 1.3, 0.12, 1.5] : [0.35, 1.5, 0.32, 1.3]);
+function tall(e) { if (!e.h || e.hs !== e.sz) { const b = new THREE.Box3().setFromObject(e.k.g); e.h = Math.max(0.6, Math.min(6, b.max.y)); e.hs = e.sz; } return e.h; }
+export function focus(id, o = {}) {
+  const e = city.get(id); if (!e) return; focusId = id; spinV = 0; const p = focusPos(id), h = tall(e), wide = id === 'stadium' ? 5.6 : 3.5, vis = Math.max(240, VH - uiH - topH);
+  goal.x = p.x; goal.z = p.z; goal.y = h * 0.45; speed = o.speed || 3;
+  if (!o.keep) { goal.az = cam.az + Math.atan2(Math.sin(0.5 - cam.az), Math.cos(0.5 - cam.az)); // встаём лицом к фасаду коротким путём
+    goal.k = clamp(Math.max(wide / (2 * TAN * camera.aspect), h * 1.35 / (2 * TAN * vis / VH)) / fit(), 0.12, 1); goal.el = 0.42; }
+}
+export const zoomBy = (f) => { const [a, b] = lim(); goal.k = clamp(goal.k * f, a, b); speed = 5; if (free) settle(); };
+export const unfocus = () => { focusId = null; spinV = 0; viewAll({ az: goal.az, k: 1.12, speed: 2.6 }); };
+/* пальцы отпустили: близко — осью становится ближайшее здание, далеко — снова весь город */
+function settle() {
+  if (goal.k > 0.72) { if (focusId) { focusId = null; if (onFocus) onFocus(null); } goal.y = 0.4; return; }
+  let best = null, bd = 2.4; for (const [id] of city) { const p = focusPos(id), d = Math.hypot(p.x - goal.x, p.z - goal.z); if (d < bd) { bd = d; best = id; } }
+  if (best && best !== focusId) { focus(best, { keep: true, speed: 4 }); if (onFocus) onFocus(best); } else if (best) focus(best, { keep: true, speed: 4 });
+}
+/* сдвиг на экране → сдвиг по земле */
+const ground = (x, y) => { const u = 2 * fit() * goal.k * TAN / VH, c = Math.cos(goal.az), s = Math.sin(goal.az), up = 1 / Math.max(0.35, Math.sin(goal.el)); return [u * (x * c + y * up * s), u * (y * up * c - x * s)]; };
+const hands = () => { const [a, b] = [...ptr.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, a: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; };
+function duck(dt) {
+  const turn = Math.atan2(Math.sin(cam.az), Math.cos(cam.az)); for (const e of city.values()) if (e.k.name) e.k.name.rotation.y = free ? turn : e.k.name.rotation.y * 0.9;
+  if (mark) { const near = free ? clamp((0.75 - cam.k) / 0.4) : 0; mark.fl.scale.multiplyScalar(1 - near * 0.6); mark.beam.visible = near < 0.6; }
+  const f = free && focusId ? city.get(focusId) : null, cx = camera.position.x - cam.x, cz = camera.position.z - cam.z, L2 = cx * cx + cz * cz || 1, L = Math.sqrt(L2);
+  for (const e of city.values()) {
+    let w = 0; if (f && e !== f && !anims.includes(e)) { const p = e.k.g.position, u = ((p.x - cam.x) * cx + (p.z - cam.z) * cz) / L2; if (u > 0.04 && u < 1.15) { const side = Math.abs((p.x - cam.x) * cz - (p.z - cam.z) * cx) / L, ray = cam.y * 0.4 + Math.max(0, u - 1.4 / L) * (camera.position.y - cam.y * 0.4); if (side < 2.5 && ray < tall(e)) w = 1; } }
+    e.sq = e.sq || 0; if (Math.abs(w - e.sq) < 0.004) { if (!w && !e.sq) continue; e.sq = w; if (w && e.k.g.scale.y < BIG * e.sz * 0.1) continue; } else e.sq += (w - e.sq) * Math.min(1, dt * 7);
+    if (!anims.includes(e)) { e.k.g.scale.y = BIG * e.sz * (1 - 0.93 * e.sq); dirty = Math.max(dirty, 1); }
+  }
+}
 const at = (e) => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
 const ray = new THREE.Raycaster();
 /* касания города. На главной сверху лежит прокручиваемый слой, поэтому те же обработчики вешаем и на прозрачное окно над листом:
    палец вбок крутит город, вверх-вниз листает страницу (touch-action: pan-y), короткое касание выбирает здание */
 export function touch(el, tapFirst) {
-  const flat = el !== canvas; ptr.clear(); pinch = 0;
-  el.addEventListener('pointerdown', (e) => { if (!ptr.size) moved = 0; ptr.set(e.pointerId, [e.clientX, e.clientY]); if (!flat) canvas.setPointerCapture(e.pointerId); });
+  const flat = el !== canvas; ptr.clear(); pinch = null;
+  el.addEventListener('pointerdown', (e) => { if (!ptr.size) { moved = 0; pinched = false; } ptr.set(e.pointerId, [e.clientX, e.clientY]); pinch = null; twist = 0; spinV = 0; idle = 0; if (!flat) try { canvas.setPointerCapture(e.pointerId); } catch (x) {} });
   el.addEventListener('pointermove', (e) => {
-    const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy); ptr.set(e.pointerId, [e.clientX, e.clientY]);
-    if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) goal.k = clamp(goal.k * pinch / d, 0.35, 1.5); pinch = d; return; }
-    goal.az -= dx * 0.006; if (!flat) goal.el = clamp(goal.el + dy * 0.004, 0.32, 1.3); idle = 0; speed = 9;
+    const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1], [k0, k1, e0, e1] = lim(); moved += Math.abs(dx) + Math.abs(dy); ptr.set(e.pointerId, [e.clientX, e.clientY]); idle = 0;
+    if (ptr.size > 2) return;
+    if (ptr.size === 2) {
+      const h = hands(); if (pinch) {
+        const was = goal.k; goal.k = clamp(was * pinch.d / h.d, k0, k1); pinched = true; speed = 16;
+        if (free) {
+          const box = canvas.getBoundingClientRect(), mid = ground(h.x - box.left - VW / 2, h.y - box.top - VH / 2 + (uiNow - topNow) / 2), mv = ground(h.x - pinch.x, h.y - pinch.y), z = 1 - goal.k / was;
+          goal.x = clamp(goal.x + mid[0] * z - mv[0], -5.6, 5.6); goal.z = clamp(goal.z + mid[1] * z - mv[1], -7.6, 10);
+          let da = h.a - pinch.a; if (da > PI) da -= 2 * PI; if (da < -PI) da += 2 * PI; twist += da; if (Math.abs(twist) > 0.16) goal.az += da;
+        }
+      } pinch = h; return;
+    }
+    goal.az -= dx * 0.006; if (!flat) goal.el = clamp(goal.el + dy * 0.005, e0, e1); speed = free ? 16 : 9;
+    if (free) { const n = performance.now(), v = -dx * 0.006 / Math.max(0.008, (n - moveT) / 1000); spinV = n - moveT < 80 ? spinV * 0.6 + clamp(v, -5, 5) * 0.4 : 0; moveT = n; }
   });
   const up = (e) => {
-    const tap = ptr.has(e.pointerId) && moved < 10 && ptr.size === 1; ptr.delete(e.pointerId); pinch = 0;
-    if (!tap || e.type !== 'pointerup' || (tapFirst && tapFirst(e)) || !onPick) return;
+    const tap = ptr.has(e.pointerId) && moved < 10 && ptr.size === 1; ptr.delete(e.pointerId); pinch = null;
+    if (!ptr.size && pinched) { pinched = false; spinV = 0; if (free) settle(); else if (onPinch) onPinch(); return; }
+    if (free && performance.now() - moveT > 90) spinV = 0;
+    const first = tapFirst || tapFree; if (!tap || e.type !== 'pointerup' || (first && first(e)) || !onPick) return;
     const [ax, ay] = at(e); ray.setFromCamera(new THREE.Vector2(ax / VW * 2 - 1, 1 - ay / VH * 2), camera);
     const h = ray.intersectObjects([...city.values()].map((c) => c.k.g), true)[0]; onPick(h ? h.object.userData.plot : null);
   };
@@ -273,7 +322,7 @@ export function touch(el, tapFirst) {
 touch(canvas);
 /* экран мог перерисоваться под пальцем: отпускание ловим и на окне, иначе касание «залипнет» */
 ['pointerup', 'pointercancel'].forEach((t) => window.addEventListener(t, (e) => ptr.delete(e.pointerId)));
-canvas.addEventListener('wheel', (e) => { e.preventDefault(); goal.k = clamp(goal.k * (1 + e.deltaY * 0.001), 0.35, 1.5); speed = 8; }, { passive: false });
+let wheelT = 0; canvas.addEventListener('wheel', (e) => { e.preventDefault(); const [a, b] = lim(); goal.k = clamp(goal.k * (1 + e.deltaY * 0.001), a, b); speed = 8; if (free) { clearTimeout(wheelT); wheelT = setTimeout(settle, 220); } }, { passive: false });
 const tmp = new V3(); export function screenOf(id, low) { const e = city.get(id); tmp.copy(focusPos(id)); if (low) tmp.z += 1.25; tmp.y = low ? 0 : e ? 2.6 : 1; tmp.project(camera); return [(tmp.x + 1) / 2 * VW, (1 - tmp.y) / 2 * VH]; }
 
 /* ---------- частицы вокруг острова ---------- */
@@ -302,9 +351,11 @@ export function step(dt, draw = true) {
   if (mark) { const e = city.get(mark.id), on = !!e && e.t > 1; mark.g.visible = on; if (on) { const f = 1 + Math.sin(T * 9) * 0.06 + Math.sin(T * 15.7) * 0.05; mark.fl.scale.set(1.75 / f, 1.75 * f, 1.75 / f); mark.fl.rotation.z = Math.sin(T * 5.3) * 0.07; mark.beam.material.opacity = 0.5 + Math.sin(T * 1.6) * 0.1; const u = calm ? 0.4 : (T * 0.32) % 1; mark.ring.scale.setScalar(1.25 + u * 0.7); mark.ring.material.opacity = (1 - u) * 0.75; } }
   dust.rotation.y += dt * 0.006;
   idle += dt; sway += ((swing && !ptr.size && idle > 1.2 && !calm ? 1 : 0) - sway) * Math.min(1, dt * 0.8); const az = cam.az + Math.sin(T * 0.22) * 0.3 * sway;
+  if (free && !ptr.size && Math.abs(spinV) > 0.02) { goal.az += spinV * dt; spinV *= Math.exp(-dt * 3.6); }
+  if (free && focusId && !ptr.size && idle > 2.2 && !calm) goal.az += dt * 0.2 * Math.min(1, (idle - 2.2) / 1.5); // витрина: здание само поворачивается
   const f = 1 - Math.exp(-dt * speed); for (const q in cam) cam[q] += (goal[q] - cam[q]) * f; uiNow += (uiH - uiNow) * (1 - Math.exp(-dt * 5)); topNow += (topH - topNow) * (1 - Math.exp(-dt * 5));
-  const vis = Math.max(240, VH - uiNow - topNow), tan = Math.tan(camera.fov * PI / 360), fitW = 7.5 / (tan * camera.aspect), fitH = 10.6 / (tan * vis / VH), d = Math.max(fitW, fitH) * cam.k * (free ? 1 : 1), ce = Math.cos(cam.el);
-  camera.position.set(cam.x + Math.sin(az) * ce * d, cam.y + Math.sin(cam.el) * d, cam.z + Math.cos(az) * ce * d); camera.lookAt(cam.x, cam.y, cam.z); camera.far = d + 90; camera.near = Math.max(1, d - 60); camera.setViewOffset(VW, VH, 0, (uiNow - topNow) / 2, VW, VH);
+  const d = fit() * cam.k, ce = Math.cos(cam.el);
+  camera.position.set(cam.x + Math.sin(az) * ce * d, cam.y + Math.sin(cam.el) * d, cam.z + Math.cos(az) * ce * d); camera.lookAt(cam.x, cam.y, cam.z); camera.far = d + 90; camera.near = Math.max(1, d - 60); camera.setViewOffset(VW, VH, 0, (uiNow - topNow) / 2, VW, VH); duck(dt);
   if (dirty > 0) { if (draw) { renderer.shadowMap.needsUpdate = true; dirty--; } } if (draw) renderer.render(scene, camera);
 }
 let hold = true; export const pause = (v) => { if (hold && !v) { last = performance.now(); dirty = 2; } hold = v; };
@@ -312,5 +363,5 @@ function loop(now) { const raw = (now - last) / 1000; last = now; if (!hold) { f
     if (raw > 0.032 && raw < 0.3) slow++; else slow = Math.max(0, slow - 0.5); if (slow > 50) { slow = 0; if (dpr > 1.5) { dpr = Math.max(1.5, dpr - 0.25); size(); } else if (key.castShadow) { key.castShadow = false; } else if (dpr > 1) { dpr = 1; size(); } } } if (!hold && frame) frame(); requestAnimationFrame(loop); }
 export let frame = null; export const onFrame = (f) => (frame = f);
 requestAnimationFrame(loop);
-window.CITY = { touch, build, grow, light, bump, demolish, hero, heroOff, runnerOn, traffic, air, crowd, MOODS, mood, beam, clearBeams, beacon, setUI, viewAll, viewPlot, orbit, pick, screenOf, wakeUp, instantLight, step, pause, onFrame, city, PLOTS, info, renderer };
+window.CITY = { setFree, focus, unfocus, zoomBy, pinchDo, look: () => ({ ...cam, focusId, goal: { ...goal } }), touch, build, grow, light, bump, demolish, hero, heroOff, runnerOn, traffic, air, crowd, MOODS, mood, beam, clearBeams, beacon, setUI, viewAll, viewPlot, orbit, pick, screenOf, wakeUp, instantLight, step, pause, onFrame, city, PLOTS, info, renderer };
 window.dispatchEvent(new Event('city-ready'));

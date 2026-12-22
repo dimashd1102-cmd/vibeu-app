@@ -21,22 +21,28 @@ let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 21474836
 
 /* сборщик: складывает детали в стопки по материалам; part() — слой, который прилетает сверху при постройке */
 class Lot {
-  constructor(k) { this.k = k; this.a = new Map(); this.mx = new THREE.Matrix4(); }
+  constructor(k) { this.k = k; this.a = new Map(); this.mx = new THREE.Matrix4(); this.walls = []; this.solid = []; this.seen = []; }
   add(geo, mat, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
     const g = geo.index ? geo.toNonIndexed() : geo; if (geo.index) geo.dispose(); g.clearGroups();
     if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry); g.translate(x, y, z); g.applyMatrix4(this.mx);
     if (typeof mat === 'string') mat = tone(mat); if (!this.a.has(mat)) this.a.set(mat, []); this.a.get(mat).push(g); return this;
   }
   at(x, y, z, ry, f) { const o = this.mx.clone(); this.mx.multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)); f(); this.mx.copy(o); return this; }
-  box(w, h, d, m, x = 0, y = 0, z = 0, ry = 0) { return this.add(new THREE.BoxGeometry(w, h, d), m, x, y + h / 2, z, ry); }
+  box(w, h, d, m, x = 0, y = 0, z = 0, ry = 0) {
+    const t = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z).premultiply(this.mx); this.solid.push({ inv: t.clone().invert(), w: w / 2, h, d: d / 2 });
+    if (h > 0.4 && w > 0.3 && d > 0.3) for (const [l, a, o] of [[w, 0, d / 2], [w, PI, d / 2], [d, PI / 2, w / 2], [d, -PI / 2, w / 2]]) this.walls.push({ m: t.clone().multiply(new THREE.Matrix4().makeRotationY(a)).multiply(new THREE.Matrix4().makeTranslation(0, 0, o)), l, h });
+    return this.add(new THREE.BoxGeometry(w, h, d), m, x, y + h / 2, z, ry);
+  }
   cyl(r, h, m, x = 0, y = 0, z = 0, n = 14, r2 = r) { return this.add(new THREE.CylinderGeometry(r2, r, h, n), m, x, y + h / 2, z); }
   /* план [[x,z]…] поднять на высоту h */
-  plan(p, h, m, y = 0) { const s = new THREE.Shape(p.map(([x, z]) => new THREE.Vector2(x, -z))), g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); g.rotateX(-PI / 2); return this.add(g, m, 0, y, 0); }
+  plan(p, h, m, y = 0) {
+    if (h > 0.4) { let sq = 0; p.forEach(([x, z], i) => { const q = p[(i + 1) % p.length]; sq += x * q[1] - q[0] * z; }); p.forEach(([x, z], i) => { const q = p[(i + 1) % p.length], dx = q[0] - x, dz = q[1] - z, l = Math.hypot(dx, dz); if (l < 0.09) return; const a = Math.atan2(dz, -dx) + (sq > 0 ? 0 : PI); this.walls.push({ m: this.mx.clone().multiply(new THREE.Matrix4().makeRotationY(a).setPosition((x + q[0]) / 2, y, (z + q[1]) / 2)), l, h, arc: 1 }); }); }
+    const s = new THREE.Shape(p.map(([x, z]) => new THREE.Vector2(x, -z))), g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); g.rotateX(-PI / 2); return this.add(g, m, 0, y, 0); }
   /* профиль фасада [[x,y]…] толщиной d, передняя грань на z */
   face(p, d, m, x = 0, y = 0, z = 0) { const s = p instanceof THREE.Shape ? p : new THREE.Shape(p.map(([a, b]) => new THREE.Vector2(a, b))); return this.add(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 10 }), m, x, y, z - d); }
   gable(w, h, d, m, x, y, z) { return this.face([[-w / 2, 0], [w / 2, 0], [0, h]], d, m, x, y, z); }
   /* окно или светящаяся панель; ry — куда смотрит */
-  pane(w, h, x, y, z, ry = 0, lit = 0.6) { const g = new THREE.BoxGeometry(w, h, 0.03); g.rotateY(ry); g.translate(x, y, z); g.applyMatrix4(this.mx); (rnd() < lit ? this.k.lit : this.k.dim).push(g); return this; }
+  pane(w, h, x, y, z, ry = 0, lit = 0.6) { const g = new THREE.BoxGeometry(w, h, 0.03); g.rotateY(ry); g.translate(x, y, z); g.applyMatrix4(this.mx); this.seen.push(new THREE.Vector3(x, y, z).applyMatrix4(this.mx)); (rnd() < lit ? this.k.lit : this.k.dim).push(g); return this; }
   /* сетка окон на передней грани шириной w */
   wins(w, h, x, y, z, nx, ny, o = {}) { const ww = o.w || w / nx * 0.5, wh = o.h || h / ny * 0.55; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) this.pane(ww, wh, x + ((i + 0.5) / nx - 0.5) * w, y + (j + 0.5) * h / ny, z, 0, o.lit ?? 0.6); return this; }
   /* окна на боку: s = 1 — справа, −1 — слева */
@@ -51,6 +57,21 @@ class Lot {
   arch(w, h, d, m, x, y, z) { const s = new THREE.Shape(), r = w / 2; s.moveTo(-r, 0); s.lineTo(r, 0); s.lineTo(r, h - r); s.absarc(0, h - r, r, 0, PI); s.closePath(); return this.face(s, d, m, x, y, z); }
   flag(x, y, z, h = 0.5) { this.cyl(0.012, h, C.grey, x, y, z, 6); return this.box(0.17, 0.09, 0.012, '#3fa9c4', x + 0.09, y + h - 0.1, z); }
   steps(w, d, x, z, n = 2, m = C.conc) { for (let i = 0; i < n; i++) this.box(w - i * 0.08, 0.05, d - i * 0.1, m, x, i * 0.05, z - i * 0.05); return this; }
+  /* город можно обойти кругом: на глухих стенах, которых нет на фото, ставим спокойные окна.
+     Стену пропускаем, если на ней уже есть окна или она закрыта соседним объёмом */
+  around() {
+    const v = new THREE.Vector3(), hid = (x, y, z, m) => [0.012, 0.05, 0.12].some((o) => { v.set(x, y, z + o).applyMatrix4(m); return this.solid.some((b) => { const q = v.clone().applyMatrix4(b.inv); return Math.abs(q.x) < b.w - 0.002 && Math.abs(q.z) < b.d - 0.002 && q.y > 0 && q.y < b.h; }); });
+    const seen = this.seen.slice();
+    for (const f of this.walls) {
+      if (f.m.elements[10] > 0.9) continue; // лицевую сторону делали по фото: глухая — значит так и есть
+      const inv = f.m.clone().invert(); if (seen.some((p) => { const q = p.clone().applyMatrix4(inv); return Math.abs(q.z) < 0.09 && Math.abs(q.x) < f.l / 2 && q.y > 0 && q.y < f.h; })) continue;
+      const n = Math.max(1, Math.round((f.l - 0.06) / 0.27)), ny = Math.max(1, Math.round((f.h - 0.1) / 0.3)), sx = f.l / n, sy = (f.h - 0.08) / ny, w = Math.min(0.15, sx * 0.55), h = Math.min(0.17, sy * 0.56);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < n; i++) {
+        const x = (i + 0.5 - n / 2) * sx, y = 0.05 + (j + 0.5) * sy; if ([[0, 0], [w / 2, 0], [-w / 2, 0], [0, h / 2], [0, -h / 2]].some(([a, b]) => hid(x + a, y + b, 0, f.m))) continue;
+        const g = new THREE.BoxGeometry(w, h, 0.03); g.translate(x, y, 0); g.applyMatrix4(f.m); (rnd() < 0.42 ? this.k.lit : this.k.dim).push(g);
+      }
+    } return this;
+  }
   part(drop = true) {
     const g = new THREE.Group(); for (const [m, l] of this.a) { const q = new THREE.Mesh(l.length > 1 ? mergeGeometries(l) : l[0], m); q.castShadow = q.receiveShadow = true; g.add(q); } this.a.clear(); this.k.g.add(g);
     if (drop) { g.userData.y = 0; this.k.drops.push(g); } return this;
@@ -271,10 +292,10 @@ const MODELS = {
 /* поставить модель вуза на участок; false — модели нет, строится обычный кампус */
 export function buildUni(k, name, sign, ground) {
   const id = uniId(name); if (!id) return false; const t = String(name).split('|')[0], u = new Lot(k); seed = 11 + id.length * 97 + id.charCodeAt(0) * 13;
-  k.top = MODELS[id](u, k); if (u.a.size) u.part();
+  k.top = MODELS[id](u, k); if (u.a.size) u.part(); u.around();
   const s = sign(t, 0.34); s.geometry.computeBoundingBox(); const w = s.geometry.boundingBox.max.x * 2, q = Math.min(1, 1.9 / w); s.scale.setScalar(q); const [tx, ty, tz] = k.top;
   // имя — над крышей: у земли его закрывает соседний дом. Перед участком партнёра соседей нет, там табличка стоит у входа, а наверху огонёк
-  if (ground) { s.position.set(0, 0.06 + 0.16 * q, 1.0); s.rotation.x = -0.22; } else { s.position.set(tx * 0.5, ty + 0.06 + 0.17 * q, tz + 0.25); k.top = [tx, ty + 0.42 * q, tz]; }
+  if (ground) { s.position.set(0, 0.06 + 0.16 * q, 1.0); s.rotation.x = -0.22; } else { s.position.set(tx * 0.5, ty + 0.06 + 0.17 * q, tz + 0.25); k.top = [tx, ty + 0.42 * q, tz]; k.name = s; }
   s.userData.y = s.position.y; k.g.add(s); k.drops.push(s); return true;
 }
 export const UNI_IDS = Object.keys(MODELS);
