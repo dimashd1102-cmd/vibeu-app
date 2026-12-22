@@ -2045,6 +2045,11 @@ SCREENS.paywall = {
   }
 };
 
+/* подпись над зданием лежит под прокручиваемым слоем: сами смотрим, попал ли в неё палец */
+function tapPin(e) {
+  const b = [...PINS.querySelectorAll('button.cpin')].reverse().find((x) => { const r = x.getBoundingClientRect(); return e.clientX > r.left - 4 && e.clientX < r.right + 4 && e.clientY > r.top - 8 && e.clientY < r.bottom + 8; });
+  if (b) b.click(); return !!b;
+}
 /* ---------------- отрисовка ---------------- */
 function render() {
   /* в Telegram экрана «чат с ботом» нет — это часть демо для браузера */
@@ -2074,7 +2079,7 @@ function render() {
     const sc = APP.querySelector('.scroll'); if (sc) sc.scrollTop = anim ? 0 : st;
   }
   navDir = '';
-  if (scr.city) cityUI();
+  if (scr.city) { cityUI(); const sp = APP.querySelector('.cspace'); if (sp) C((W) => W.touch(sp, tapPin)); }
   if (r.name === 'app' && scr.city) homeScene(anim);
   if (def.after) def.after(anim);
   const chat = document.getElementById('chat'); if (chat) chat.scrollTop = chat.scrollHeight;

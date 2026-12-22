@@ -1003,7 +1003,10 @@ details.more summary::-webkit-details-marker{display:none}
 .cityon #gl{visibility:visible}
 .app.oncity{background:none;pointer-events:none;color:#fff;transition:none}
 .app.oncity>*{pointer-events:auto}
-.oncity>.c-fill,.oncity>.c-top,.oncity>.hud,.oncity>.cscroll{pointer-events:none}
+.oncity>.c-fill,.oncity>.c-top,.oncity>.hud{pointer-events:none}
+/* слой прокрутки обязан ловить касания сам: с pointer-events:none iOS его не листает */
+.oncity>.cscroll{pointer-events:auto;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.cscroll>.cspace{touch-action:pan-y}
 .oncity>.tg{background:none;color:#fff}
 .oncity>.hud>*{pointer-events:auto}
 .c-fill{flex:1;min-height:0}

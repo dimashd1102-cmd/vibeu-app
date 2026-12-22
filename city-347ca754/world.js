@@ -249,9 +249,26 @@ export const viewPlot = (id, k = 0.55, o = {}) => { const p = focusPos(id); Obje
 export const orbit = (on) => (swing = on ? 1 : 0);
 const ptr = new Map(); let pinch = 0, moved = 0; export let onPick = null; export const pick = (f) => (onPick = f); export let free = false; export const setFree = (v) => (free = v);
 const at = (e) => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-canvas.addEventListener('pointerdown', (e) => { ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove', (e) => { const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) goal.k = clamp(goal.k * pinch / d, 0.35, 1.5); pinch = d; return; } goal.az -= dx * 0.006; goal.el = clamp(goal.el + dy * 0.004, 0.32, 1.3); idle = 0; speed = 9; });
-const up = (e) => { const tap = moved < 8 && ptr.size === 1; ptr.delete(e.pointerId); pinch = 0; if (tap && e.type === 'pointerup' && onPick) { const [ax, ay] = at(e); ray.setFromCamera(new THREE.Vector2(ax / VW * 2 - 1, 1 - ay / VH * 2), camera); const h = ray.intersectObjects([...city.values()].map((c) => c.k.g), true)[0]; onPick(h ? h.object.userData.plot : null); } }; const ray = new THREE.Raycaster(); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+const ray = new THREE.Raycaster();
+/* касания города. На главной сверху лежит прокручиваемый слой, поэтому те же обработчики вешаем и на прозрачное окно над листом:
+   палец вбок крутит город, вверх-вниз листает страницу (touch-action: pan-y), короткое касание выбирает здание */
+export function touch(el, tapFirst) {
+  const flat = el !== canvas;
+  el.addEventListener('pointerdown', (e) => { if (!ptr.size) moved = 0; ptr.set(e.pointerId, [e.clientX, e.clientY]); if (!flat) canvas.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointermove', (e) => {
+    const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy); ptr.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) goal.k = clamp(goal.k * pinch / d, 0.35, 1.5); pinch = d; return; }
+    goal.az -= dx * 0.006; if (!flat) goal.el = clamp(goal.el + dy * 0.004, 0.32, 1.3); idle = 0; speed = 9;
+  });
+  const up = (e) => {
+    const tap = ptr.has(e.pointerId) && moved < 10 && ptr.size === 1; ptr.delete(e.pointerId); pinch = 0;
+    if (!tap || e.type !== 'pointerup' || (tapFirst && tapFirst(e)) || !onPick) return;
+    const [ax, ay] = at(e); ray.setFromCamera(new THREE.Vector2(ax / VW * 2 - 1, 1 - ay / VH * 2), camera);
+    const h = ray.intersectObjects([...city.values()].map((c) => c.k.g), true)[0]; onPick(h ? h.object.userData.plot : null);
+  };
+  ['pointerup', 'pointercancel'].forEach((t) => el.addEventListener(t, up));
+}
+touch(canvas);
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); goal.k = clamp(goal.k * (1 + e.deltaY * 0.001), 0.35, 1.5); speed = 8; }, { passive: false });
 const tmp = new V3(); export function screenOf(id, low) { const e = city.get(id); tmp.copy(focusPos(id)); if (low) tmp.z += 1.25; tmp.y = low ? 0 : e ? 2.6 : 1; tmp.project(camera); return [(tmp.x + 1) / 2 * VW, (1 - tmp.y) / 2 * VH]; }
 
@@ -291,5 +308,5 @@ function loop(now) { const raw = (now - last) / 1000; last = now; if (!hold) { f
     if (raw > 0.032 && raw < 0.3) slow++; else slow = Math.max(0, slow - 0.5); if (slow > 50) { slow = 0; if (dpr > 1.5) { dpr = Math.max(1.5, dpr - 0.25); size(); } else if (key.castShadow) { key.castShadow = false; } else if (dpr > 1) { dpr = 1; size(); } } } if (!hold && frame) frame(); requestAnimationFrame(loop); }
 export let frame = null; export const onFrame = (f) => (frame = f);
 requestAnimationFrame(loop);
-window.CITY = { build, grow, light, bump, demolish, hero, heroOff, runnerOn, traffic, air, crowd, MOODS, mood, beam, clearBeams, beacon, setUI, viewAll, viewPlot, orbit, pick, screenOf, wakeUp, instantLight, step, pause, onFrame, city, PLOTS, info, renderer };
+window.CITY = { touch, build, grow, light, bump, demolish, hero, heroOff, runnerOn, traffic, air, crowd, MOODS, mood, beam, clearBeams, beacon, setUI, viewAll, viewPlot, orbit, pick, screenOf, wakeUp, instantLight, step, pause, onFrame, city, PLOTS, info, renderer };
 window.dispatchEvent(new Event('city-ready'));
