@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>VibeU</title>
-<meta name="claude:search" content="Кликабельный прототип Telegram-бота и мини-приложения VibeU для школьников 9–11 классов. Можно пройти вайб-тест, свайпы занятий, тест интересов и пробы профессий, получить направления, вузы с шансом на грант и дорожную карту. Чёрно-белый интерфейс с лаймовым акцентом, светлая и тёмная тема.">
+<meta name="claude:search" content="Кликабельный прототип Telegram-бота и мини-приложения VibeU для школьников 9–11 классов. Вход и главный экран — 3D-город, который строится из ответов и дел: вайб-тест, мэтч с вузами, смены в профессиях, шанс на грант, дорожная карта.">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="stylesheet" href="app.css?v=1b7cb8f3">
+<link rel="stylesheet" href="app.css?v=f82a9f52">
 <script>if(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)document.documentElement.classList.add('in-tg')</script>
 <style>.in-tg .proto{display:none!important}.in-tg .stage{padding:0;display:block}.in-tg .device{width:100%;height:100vh;height:100dvh;border-radius:0;box-shadow:none}</style>
 </head>
@@ -14,9 +14,9 @@
 <div class="stage">
   <aside class="proto" id="proto" aria-label="Панель прототипа">
     <div class="proto-logo" aria-hidden="true"></div>
-    <p class="proto-k">Прототип · 13.12.2026</p>
+    <p class="proto-k">Прототип · 23.12.2026</p>
     <h1 class="proto-h">VibeU — бот и мини-приложение</h1>
-    <p class="proto-p">Всё работает как в настоящем приложении: тесты считаются, профиль копится, опыт и коины растят башню карьеры, прогресс сохраняется в этом браузере. Оплата — имитация, партнёры — примеры.</p>
+    <p class="proto-p">Всё работает как в настоящем приложении: вайб-тест считается, город растёт от дел, прогресс сохраняется в этом браузере. Оплата — имитация, партнёры — примеры.</p>
     <div class="proto-group">
       <p class="proto-k">Тема Telegram</p>
       <div class="proto-row">
@@ -28,10 +28,9 @@
       <p class="proto-k">Перейти</p>
       <div class="proto-col">
         <button class="proto-btn" data-a="jump" data-v="bot">Чат с ботом</button>
-        <button class="proto-btn" data-a="jump" data-v="intro">Первый экран</button>
+        <button class="proto-btn" data-a="jump" data-v="start">Вход с нуля</button>
         <button class="proto-btn" data-a="jump" data-v="app">Приложение (вкладки)</button>
-        <button class="proto-btn" data-a="jump" data-v="tower">Башня карьеры</button>
-        <button class="proto-btn" data-a="jump" data-v="quests">Квесты и призы</button>
+        <button class="proto-btn" data-a="jump" data-v="quests">Квесты</button>
         <button class="proto-btn" data-a="jump" data-v="umatch">Вуз-матч (свайпы вузов)</button>
         <button class="proto-btn" data-a="jump" data-v="game">Мини-игра «Вайб-забег»</button>
         <button class="proto-btn" data-a="jump" data-v="digest">Дайджест вузов</button>
@@ -43,10 +42,14 @@
     <p class="proto-note">Данные вузов — черновик с источниками, проходит фактчек. Казахский язык — после проверки носителем.</p>
   </aside>
   <main class="device" id="device">
+    <canvas id="gl" aria-label="Макет твоего города"></canvas>
+    <div id="pins"></div>
     <div id="app" class="app"></div>
   </main>
 </div>
-<script src="data.js?v=1b7cb8f3"></script>
-<script src="app.js?v=1b7cb8f3"></script>
+<script src="city-6e471eb2/heroes.js"></script>
+<script src="data.js?v=f82a9f52"></script>
+<script src="app.js?v=f82a9f52"></script>
+<script type="module" src="city-6e471eb2/world.js"></script>
 </body>
 </html>

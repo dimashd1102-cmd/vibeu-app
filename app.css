@@ -782,6 +782,8 @@ a{color:inherit}
 .spot.mono .sline{font:500 13px/18px ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:#111;color:#F5F5F2;border-radius:8px;min-height:44px}
 [data-theme="dark"] .spot.mono .sline{background:#1C1C1C}
 .spot.mono .lt{white-space:pre-wrap;word-break:break-word}
+/* общий класс .lt (плитка ниже по файлу) красил текст строки белой плашкой: в светлой теме код в мини-игре не читался */
+.spot .lt{background:none;border-radius:0;padding:0;display:block}
 .ln{flex:none;width:24px;height:24px;border-radius:8px;background:rgba(127,127,127,.22);display:flex;align-items:center;justify-content:center;font:700 12px/1 var(--vu-font)}
 .ln svg{width:14px;height:14px}
 .sline.right,.spot.mono .sline.right{background:var(--vu-lime);color:#111;animation:tabpop 360ms var(--ease)}
@@ -992,3 +994,72 @@ details.more summary::-webkit-details-marker{display:none}
 .tscale{margin-bottom:22px}
 .tscale .tend{position:absolute;bottom:-22px;left:0;font:500 11px/12px var(--vu-font);color:var(--text-2)}
 .tscale .tend.r{left:auto;right:0}
+
+/* ================= ТВОЙ ГОРОД =================
+   Сцена лежит под приложением: #gl → подписи #pins → #app (прозрачный, пропускает касания к городу) */
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;visibility:hidden}
+#pins{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.device.cityon{background:radial-gradient(120% 75% at 50% 36%,#24262c 0%,#131417 55%,#090a0b 100%)}
+.cityon #gl{visibility:visible}
+.app.oncity{background:none;pointer-events:none;color:#fff;transition:none}
+.app.oncity>*{pointer-events:auto}
+.oncity>.c-fill,.oncity>.c-top,.oncity>.hud,.oncity>.cscroll{pointer-events:none}
+.oncity>.tg{background:none;color:#fff}
+.oncity>.hud>*{pointer-events:auto}
+.c-fill{flex:1;min-height:0}
+.c-top{display:flex;align-items:center;gap:12px;padding:12px 16px 0}
+.c-logo{width:78px;height:22px;background:#fff;-webkit-mask:url("logo.svg") left center/contain no-repeat;mask:url("logo.svg") left center/contain no-repeat}
+.c-chip{padding:7px 13px;border-radius:99px;background:var(--vu-lime);color:#111;font:650 14px/18px var(--vu-font);white-space:nowrap}
+.c-panel{--l:#33363d;--t2:#a4a7ae;flex:none;max-height:68%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:20px 18px calc(18px + env(safe-area-inset-bottom));background:#16171a;color:#fff;border-radius:28px 28px 0 0;scrollbar-width:none}
+.c-panel::-webkit-scrollbar{display:none}
+.c-panel.bare{background:none}
+.c-panel.enter{animation:none}.c-panel.enter>*{animation:cin 420ms var(--ease) both}
+@keyframes cin{from{opacity:0;transform:translateY(14px)}}
+.c-h1{margin:0 0 8px;font:750 34px/36px var(--vu-font);letter-spacing:-.02em;text-wrap:balance}
+.c-h2{margin:0 0 12px;font:700 23px/27px var(--vu-font);letter-spacing:-.01em;text-wrap:balance}
+.c-h3{margin:16px 0 8px;font:600 16px/20px var(--vu-font)}
+.c-p{margin:0 0 14px;font:400 16px/22px var(--vu-font);color:var(--t2);text-wrap:pretty}.c-p b{color:#fff;font-weight:600}
+.c-sm{margin:12px 0 0;font:400 13.5px/18px var(--vu-font);color:var(--t2)}
+.c-btn{display:block;width:100%;min-height:54px;padding:0 12px;border-radius:18px;background:var(--vu-lime);color:#111;font:650 17px/22px var(--vu-font);text-align:center;transition:transform .15s}
+.c-btn:active,.c-opt:active{transform:scale(.98)}
+.c-btn[disabled]{background:#222429;color:#85888f}
+.c-btn.alt{background:#222429;color:#fff}
+.c-btn.link{background:none;color:var(--t2);min-height:46px;font-weight:500;font-size:16px}
+.c-opts{display:grid;gap:8px}
+.c-opt{width:100%;min-height:48px;padding:11px 15px;border-radius:16px;background:#222429;color:#fff;font:400 15.5px/20px var(--vu-font);text-align:left;transition:background .15s,transform .15s}
+.c-opt.on{background:var(--vu-lime);color:#111}
+.c-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.c-row .c-opt{text-align:center;padding:11px 6px}
+.c-chips{display:flex;flex-wrap:wrap;gap:8px}.c-chips .c-opt{width:auto;min-height:44px}
+.c-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.c-dots{display:flex;gap:4px;margin:0 0 14px}.c-dots i{height:4px;flex:1;border-radius:4px;background:var(--l)}.c-dots i.on{background:var(--vu-lime)}
+.c-who{display:grid;grid-template-columns:64px 1fr;gap:14px;align-items:center;margin-bottom:14px}.c-who svg{width:64px;height:56px;background:var(--vu-lime);border-radius:18px;padding:5px}
+.c-list{display:grid;margin:0 0 14px}.c-list>*{display:block;width:100%;text-align:left;padding:12px 0;border-top:1px solid var(--l)}.c-list>:first-child{border:0;padding-top:0}
+.c-list strong{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font:650 17px/22px var(--vu-font)}.c-list strong em{flex:none;font:500 14px/20px var(--vu-font);color:var(--t2)}.c-list strong em.hit{color:var(--vu-lime)}
+.c-list p{margin:4px 0 0;font:400 14.5px/20px var(--vu-font);color:var(--t2)}.c-list p b{color:#fff;font-weight:600}
+.c-match{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:0 0 14px;text-align:center;font:650 16px/20px var(--vu-font)}.c-match span{padding:11px 8px;border-radius:16px;background:#222429}.c-match .me{background:var(--vu-lime);color:#111}.c-match svg{width:26px;height:26px;color:var(--vu-lime)}
+.c-stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}.c-stat div{padding:12px;border-radius:16px;background:#222429;font:400 13.5px/17px var(--vu-font);color:var(--t2)}.c-stat b{display:block;font:700 26px/29px var(--vu-font);color:#fff}
+/* подписи над зданиями */
+.cpin{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:99px;background:#fff;color:#111;font:650 13px/17px var(--vu-font);white-space:nowrap;will-change:transform}
+button.cpin{pointer-events:auto}button.cpin::before{content:"";position:absolute;inset:-8px -4px}
+.cpin.lime,.cpin.part{background:var(--vu-lime)}
+.cpin svg{width:15px;height:15px}.cpin.part svg{animation:flame 1.3s ease-in-out infinite;transform-origin:50% 90%}
+.cpin i{position:absolute;left:50%;bottom:-5px;width:11px;height:11px;margin-left:-6px;background:inherit;transform:rotate(45deg);border-radius:2px}
+.cpin.part i{bottom:auto;top:-5px}
+/* главный экран */
+.hud{display:flex;align-items:center;gap:8px;padding:8px 12px 0}
+.hud .grow{pointer-events:none}
+.hud-me{display:flex;align-items:center;gap:9px;padding:4px 14px 4px 4px;border-radius:99px;background:rgba(34,36,41,.86);color:#fff;text-align:left}
+.hud-me .ava{width:38px;height:38px;flex:none}.hud-me b{display:block;font:650 14px/17px var(--vu-font)}.hud-me small{display:block;font:400 12px/15px var(--vu-font);color:#b4b7bd}
+.oncity .hud .streak{background:rgba(34,36,41,.86);color:#fff}.oncity .hud .streak.hot svg{color:var(--vu-lime)}
+.tgapp.oncity .hud,.tgapp.oncity .c-top{padding-top:12px}
+.cscroll>.cspace{height:54%}
+.cscroll>.csheet{pointer-events:auto;min-height:100%;background:var(--bg);color:var(--text);border-radius:28px 28px 0 0;padding-top:10px}
+.csheet>.grab{margin:0 auto 6px}
+.csheet .pad{padding-top:6px}
+.demo .subbtn{background:var(--surface-2)}
+/* партнёр: заметен, но всегда подписан */
+.partner{gap:4px;padding:0 10px 0 7px;border:0;background:var(--vu-lime);color:#111;font-weight:600}.partner svg{width:14px;height:14px;animation:flame 1.3s ease-in-out infinite;transform-origin:50% 90%}
+.sw.uc .ucpro .partner{background:var(--vu-lime)}
+.uni.part{box-shadow:0 0 0 2px var(--vu-lime),0 10px 34px -10px rgba(212,255,0,.55)}
+.c-list .partner{vertical-align:2px;margin-left:4px}
+.fitrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fitrow button{min-height:52px;border-radius:var(--pill);background:var(--surface-2);color:var(--text);font:600 16px/20px var(--vu-font)}.fitrow button:first-child{background:var(--vu-lime);color:#111}
