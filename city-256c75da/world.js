@@ -4,6 +4,7 @@
 import * as THREE from './three.module.min.js';
 import { RoundedBoxGeometry } from './RoundedBoxGeometry.js';
 import { mergeGeometries } from './BufferGeometryUtils.js';
+import { buildUni } from './unis.js';
 
 const LIME = '#D4FF00', V3 = THREE.Vector3, PI = Math.PI;
 const col = (h) => new THREE.Color(h);
@@ -140,9 +141,10 @@ const BIG = 1.13, anims = []; let dirty = 3;
 const focusPos = (id) => { const [c, r] = PLOTS[id]; return new V3(px(c), 0, pz(r)); };
 const live = [];
 
+const UNI_PLOTS = new Set(['uniA', 'uniB', 'uniC', 'partner']); // здесь стоят настоящие вузы — модели в unis.js
 export function build(id, o = {}) {
   const old = city.get(id); if (old) { if (id === 'library' && o.lvl && o.lvl !== old.lvl) { world.remove(old.k.g); city.delete(id); } else { if (o.on) light(id, true); return old; } }
-  const k = new Kit(); B[id](k, o.arg ?? o.lvl); k.done(); k.g.position.copy(focusPos(id)); k.g.position.y = 0.05; world.add(k.g); k.g.traverse((m) => (m.userData.plot = id));
+  const k = new Kit(); if (!(UNI_PLOTS.has(id) && buildUni(k, o.arg, sign, id === 'partner'))) B[id](k, o.arg ?? o.lvl); k.done(); k.g.position.copy(focusPos(id)); k.g.position.y = 0.05; world.add(k.g); k.g.traverse((m) => (m.userData.plot = id));
   const e = { id, k, sz: o.size || 1, lvl: o.lvl, t: calm ? 9 : -(o.delay || 0), dead: false }; city.set(id, e); k.g.visible = false; k.glowTo = o.on === false ? 0.12 : 1; anims.push(e); return e;
 }
 // пока смены не было, здание стоит маленьким и тёмным; прошёл — вырастает
@@ -230,7 +232,7 @@ const TOP = { partner: [-0.56, 2.72, -0.2], uniA: [0, 2.3, 0.05], uniB: [-0.75, 
 let mark = null;
 export function beacon(id) {
   if (mark && mark.id === id) return; if (mark) { world.remove(mark.g); tiles[mark.id].material.emissive.set('#000'); mark = null; } if (!id) return;
-  const g = new THREE.Group(), [x, y, z] = TOP[id] || [0, 2.4, 0]; g.position.copy(focusPos(id)); world.add(g);
+  const g = new THREE.Group(), [x, y, z] = (city.get(id) && city.get(id).k.top) || TOP[id] || [0, 2.4, 0]; g.position.copy(focusPos(id)); world.add(g);
   const c = document.createElement('canvas'), q = c.getContext('2d'); c.width = 4; c.height = 128; const l = q.createLinearGradient(0, 0, 0, 128); l.addColorStop(0, '#000'); l.addColorStop(0.5, '#4a4a4a'); l.addColorStop(1, '#ffffff'); q.fillStyle = l; q.fillRect(0, 0, 4, 128);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.2, 7.4, 32, 1, true), new THREE.MeshBasicMaterial({ color: col(LIME), alphaMap: new THREE.CanvasTexture(c), transparent: true, opacity: 0.3, depthWrite: false, side: 2, blending: THREE.AdditiveBlending })); beam.position.set(x * BIG, y * BIG + 3.8, z * BIG); g.add(beam);
   const drop = [[0, 0], [0.13, 0.05], [0.17, 0.16], [0.13, 0.31], [0.05, 0.48], [0, 0.6]].map(([a, b]) => new THREE.Vector2(a, b)), fl = new THREE.Group(); fl.position.set(x * BIG, y * BIG, z * BIG); g.add(fl);
@@ -253,7 +255,7 @@ const ray = new THREE.Raycaster();
 /* касания города. На главной сверху лежит прокручиваемый слой, поэтому те же обработчики вешаем и на прозрачное окно над листом:
    палец вбок крутит город, вверх-вниз листает страницу (touch-action: pan-y), короткое касание выбирает здание */
 export function touch(el, tapFirst) {
-  const flat = el !== canvas;
+  const flat = el !== canvas; ptr.clear(); pinch = 0;
   el.addEventListener('pointerdown', (e) => { if (!ptr.size) moved = 0; ptr.set(e.pointerId, [e.clientX, e.clientY]); if (!flat) canvas.setPointerCapture(e.pointerId); });
   el.addEventListener('pointermove', (e) => {
     const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy); ptr.set(e.pointerId, [e.clientX, e.clientY]);
@@ -269,6 +271,8 @@ export function touch(el, tapFirst) {
   ['pointerup', 'pointercancel'].forEach((t) => el.addEventListener(t, up));
 }
 touch(canvas);
+/* экран мог перерисоваться под пальцем: отпускание ловим и на окне, иначе касание «залипнет» */
+['pointerup', 'pointercancel'].forEach((t) => window.addEventListener(t, (e) => ptr.delete(e.pointerId)));
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); goal.k = clamp(goal.k * (1 + e.deltaY * 0.001), 0.35, 1.5); speed = 8; }, { passive: false });
 const tmp = new V3(); export function screenOf(id, low) { const e = city.get(id); tmp.copy(focusPos(id)); if (low) tmp.z += 1.25; tmp.y = low ? 0 : e ? 2.6 : 1; tmp.project(camera); return [(tmp.x + 1) / 2 * VW, (1 - tmp.y) / 2 * VH]; }
 

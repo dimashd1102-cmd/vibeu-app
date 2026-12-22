@@ -193,7 +193,7 @@ function fresh() {
     xp: 0, coins: 0, runs: {}, gameBest: 0, weekBest: null,
     cards: {}, ob: { step: 'intro', i: 0 }, fit: {}, first: null, three: null, m0: null, look: null, known: null, extra: {}, hold: null, demoDay: 0, demoLook: null,
     quests: {}, qrun: null, badges: {}, days: {}, compared: false, rankBefore: null,
-    pro: false, proPlan: null, notify: null, daily: {}, chat: [], dirFilter: null, uniTab: 'for', uniCity: null, uniQ: '',
+    pro: false, proPlan: null, notify: null, ent: { days: {}, seen: {}, run: null }, prizes: {}, report: false, daily: {}, chat: [], dirFilter: null, uniTab: 'for', uniCity: null, uniQ: '',
     feedF: 'my', questF: 'all', roadGrade: null, payPick: 'sub'
   };
 }
@@ -205,6 +205,10 @@ if (!S.snap || typeof S.snap !== 'object') S.snap = {};
 if (!S.proof || typeof S.proof !== 'object') S.proof = {};
 /* 23.12: вход и главная переделаны под город — старый прогресс откладываем в сторону и начинаем с нового входа */
 if (S.v !== 4) { try { localStorage.setItem(KEY + '-до-города', JSON.stringify(S)); } catch (e) {} const old = S; S = fresh(); S.theme = old.theme; S.friends = old.friends; S.duoIn = old.duoIn; S.uid = old.uid; S.pro = !!old.pro; }
+/* в режиме проверки по умолчанию открыто всё; переключатель — в «Режиме проверки» на главной */
+if (!S.ent || typeof S.ent !== 'object') S.ent = { days: {}, seen: {}, run: null };
+if (!S.prizes || typeof S.prizes !== 'object') S.prizes = {};
+if (DEMO && S.demoAll === undefined) { S.demoAll = true; S.pro = true; S.proPlan = 'pass'; S.report = true; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
 /* ---------------- утилиты ---------------- */
@@ -298,7 +302,11 @@ function runCounters() {
     requestAnimationFrame(tick);
   });
 }
-function copy(text) { try { navigator.clipboard.writeText(text); } catch (e) {} }
+/* буфер обмена в части браузеров закрыт — тогда копируем через скрытое поле */
+function copy(text) {
+  const old = () => { try { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); } catch (e) {} };
+  try { navigator.clipboard.writeText(text).catch(old); } catch (e) { old(); }
+}
 function shareLink(text, url) {
   const u = url || BOT_URL;
   if (IN_TG) { try { TG.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(u) + '&text=' + encodeURIComponent(text)); return true; } catch (e) {} }
@@ -505,7 +513,7 @@ function probeOfDay() {
 /* смены: 1 в день, в первый день 2; ещё одна — за вайбы */
 const freeProbeUsed = () => (S.probeDay[today()] || 0) >= 1 + (S.m0 && S.m0.d === today() ? 1 : 0) + (S.extra[today()] || 0);
 /* забег: 3 попытки в день и по одной за дело (смена, шаг плана) */
-const runsLeft = () => Math.max(0, 3 + (S.probeDay[today()] || 0) + Object.values(S.road).filter((d) => d === today()).length - (S.runs[today()] || 0));
+const runsLeft = () => Math.max(0, 3 + (S.probeDay[today()] || 0) + Object.values(S.road).filter((d) => d === today()).length + (entDay().done || 0) - (S.runs[today()] || 0));
 const weekKey = () => { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return localDay(d); };
 const weekBest = () => S.weekBest && S.weekBest.w === weekKey() ? S.weekBest.v : 0;
 function untilMidnight() { const n = new Date(); const m = new Date(n); m.setHours(24, 0, 0, 0); const s = Math.floor((m - n) / 1000); return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map((x) => String(x).padStart(2, '0')).join(':'); }
@@ -667,7 +675,7 @@ function uniPhoto(u, big, link) {
   const pf = photoOf(u);
   const ph = pf ? `<img src="${esc(pf.file)}" alt="${esc(u.short || u.name)}" loading="lazy">` : '';
   const fav = S.favs.includes(u.id);
-  return `<div class="ph" ${big ? 'style="aspect-ratio:4/3"' : ''}><span class="phs">${starSvg(2.5)}</span><span class="phn">${esc(u.short || u.name)}</span>${ph}${big ? '' : uniLogo(u, 'onph')}${link ? `<button class="phlink" data-a="uni" data-v="${u.id}" aria-label="Открыть ${esc(u.short || u.name)}"></button>` : ''}
+  return `<div class="ph" ${big ? 'style="aspect-ratio:4/3"' : ''}><span class="phs">${starSvg(2.5)}</span><span class="phn">${esc(u.short || u.name)}</span>${ph}${big || !pf ? '' : uniLogo(u, 'onph')}${link ? `<button class="phlink" data-a="uni" data-v="${u.id}" aria-label="Открыть ${esc(u.short || u.name)}"></button>` : ''}
   <button class="fav ${fav ? 'on' : ''}" data-a="fav" data-v="${u.id}" aria-label="${fav ? 'Убрать из шортлиста' : 'В шортлист'}">${ic('heart')}</button></div>`;
 }
 function uniCard(m) {
@@ -751,10 +759,16 @@ function proofSheet(t) {
   const f = document.getElementById('pf-img');
   if (f) f.addEventListener('change', () => { const file = f.files && f.files[0]; if (!file) return; const rd = new FileReader(); rd.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 480 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); const url = cv.toDataURL('image/jpeg', 0.7), pv = document.getElementById('pf-prev'); if (pv) { pv.src = url; pv.hidden = false; pv.dataset.url = url; } }; im.src = rd.result; }; rd.readAsDataURL(file); });
 }
+/* новость партнёра закреплена первой, с пометкой */
+function withPartner(list, max) {
+  const pu = partnerUni(); if (!pu) return list;
+  const own = NEWS.filter((n) => n.uni === pu.id); if (!own.length) return list;
+  return [own[0]].concat(S.feedF === 'my' && !max ? own.slice(1, 2) : [], list.filter((n) => n !== own[0] && !(S.feedF === 'my' && !max && n === own[1]))).slice(0, max || 999);
+}
 function newsItem(n) {
   const u = byId(UNIS, n.uni) || {};
   const when = n.eventDate ? fmtDate(n.eventDate) : fmtDate(n.date);
-  return `<button class="news" data-a="news" data-v="${n.id}">${uniLogo(u)}<span class="grow"><span class="cap" style="display:block">${esc(TYPE_N[n.type] || 'Новость')} · ${when}${n.place ? ' · ' + esc(n.place) : ''}</span><span class="lbl" style="display:block;margin-top:4px">${esc(n.title)}</span></span></button>`;
+  return `<button class="news" data-a="news" data-v="${n.id}">${uniLogo(u)}<span class="grow"><span class="cap" style="display:block">${esc(TYPE_N[n.type] || 'Новость')} · ${when}${n.place ? ' · ' + esc(n.place) : ''}</span><span class="lbl" style="display:block;margin-top:4px">${esc(n.title)}</span>${promo(u) ? `<span style="display:block;margin-top:6px">${partnerTag(true)}</span>` : ''}</span></button>`;
 }
 function questCard(q) {
   const st = qstate(q), done = questDone(q);
@@ -808,7 +822,7 @@ SCREENS.bot = {
 const BOT_ANSWERS = {
   free: 'Да. Результат, профиль, план, квесты, город, забег и новости вузов — бесплатно. Pro — для тех, кто хочет понять, как дойти до цели: полный разбор «почему тебе», все пробы сразу, все вузы под тебя и сравнение.',
   who: 'Мы делаем то, чего не хватало нам в 10 классе: честный навигатор без давления. Результаты — ориентир, а не приговор. Твои контакты никому не продаём и вузам не передаём.',
-  '/terms': 'Условия: VibeU даёт ориентиры, а не гарантии поступления. Подписка — 360 Stars на 30 дней, отменить можно в любой момент. Полный текст — по ссылке в приложении.',
+  '/terms': 'Условия: VibeU даёт ориентиры, а не гарантии поступления. Подписка — 450 Stars на 30 дней, отменить можно в любой момент. Полный текст — по ссылке в приложении.',
   '/paysupport': 'Проблема с оплатой? Напиши сюда, что случилось, — ответим в течение суток. Если что-то пошло не так по нашей вине, вернём Stars.',
   '/help': 'Команды: /start — открыть VibeU, /terms — условия, /paysupport — помощь с оплатой, /settings — уведомления.',
   '/settings': 'Уведомления включены. Присылаю дайджест вузов раз в неделю, шаги плана и пробу дня — не чаще раза в день.'
@@ -853,6 +867,7 @@ function cityWant() {
   }
   if (on || (past('tour') && S.ob.i >= 1)) w.library = { lvl: Math.max(1, Math.min(6, 1 + arr(S.entHist).length + (S.profile.pair ? 1 : 0))) };
   if (on || (past('tour') && S.ob.i >= 3)) w.stadium = {};
+  if (on) w.kiosk = {};
   arr(S.friends).slice(0, 3).forEach((f, i) => { w['friend' + (i + 1)] = {}; });
   if (dd >= 7) { w.friend1 = {}; w.friend2 = {}; w.library = { lvl: Math.max(3, w.library.lvl) }; dirRank().slice(0, 2).forEach((d) => { w[d.id] = { on: true, size: 1 }; }); }
   if (dd >= 30) { DIRS.forEach((d) => { w[d.id] = { on: true, size: 1 }; }); ['friend3', 'park', 'kiosk', 'stage', 'global', 'creator'].forEach((k) => { w[k] = {}; }); w.library = { lvl: 6 }; }
@@ -990,10 +1005,10 @@ SCREENS.start = {
 /* ---------- главный экран: город ---------- */
 const PLACES = {
   home: () => ['Твой дом', 'Здесь живёт Ава. Она растёт вместе с твоим уровнем.', 'Мой путь', 'tab', 'path'],
-  library: () => ['Библиотека', `Балл пробника, шанс на грант и пара предметов. ${S.profile.ent ? 'Новый пробник — ещё этаж.' : 'Введи первый балл — библиотека вырастет.'}`, S.profile.ent ? 'Открыть грант-радар' : 'Узнать шанс на грант', 'radar', ''],
+  library: () => ['Библиотека', `Тренажёр ЕНТ, грант-радар и пара предметов. ${S.profile.ent ? 'Новый пробник — ещё этаж.' : 'Введёшь балл пробника — библиотека вырастет.'}`, 'К поступлению', 'tab', 'adm'],
   stadium: () => ['Стадион', `Вайб-забег. Осталось попыток сегодня: ${runsLeft()}.`, 'На старт', 'game', ''],
   stage: () => ['Площадь', 'Здесь твои друзья. Друг прошёл тест по твоей ссылке — в городе появился его дом.', 'К друзьям', 'friends', ''],
-  kiosk: () => ['Павильон квестов', 'Дела за пределами приложения: сходить в вуз, спросить студента.', 'Открыть квесты', 'quests', ''],
+  kiosk: () => ['Магазин', 'Меняй вайбы на добавку: вторая смена, вторая разминка, призы партнёров.', 'В магазин', 'shop', ''],
   global: () => ['Переезд', 'Сколько стоит жить студенту в другом городе и какие там общаги.', 'Посчитать', 'city', ''],
   creator: () => ['Мастерская', 'Карточка с твоим вайбом для сторис.', 'Сделать карточку', 'share', ''],
   park: () => ['Парк', 'Итоги твоей недели: пробы, шаги, квесты.', 'Посмотреть', 'week', '']
@@ -1015,7 +1030,7 @@ const NEWS_T = (id) => { const x = placeInfo(id); return /^friend/.test(id) ? '�
 function homePins() {
   const l = [], lit = litDirs(), d = dirRank()[0], pu = markUni(), three = myThree();
   if (d) l.push([d.id, lit.has(d.id) ? SHORT[d.id] : 'Профессии', { a: 'place', v: d.id }]);
-  l.push(['library', 'ЕНТ', { a: 'place', v: 'library' }], ['stadium', 'Забег', { a: 'place', v: 'stadium' }]);
+  l.push(['library', 'ЕНТ', { a: 'place', v: 'library' }], ['stadium', 'Забег', { a: 'place', v: 'stadium' }], ['kiosk', 'Магазин', { a: 'place', v: 'kiosk' }]);
   const main = SPOTS.find((k, i) => three[i] && k !== pu); if (main) l.push([main, 'Вузы', { a: 'place', v: main }]);
   if (pu) l.push([pu, `${uShort(partnerUni())} · Партнёр`, { a: 'place', v: pu, cls: 'part', ic: 'flame' }]);
   return l;
@@ -1035,7 +1050,8 @@ function homeScene(fresh) {
 const demoCard = () => DEMO ? `<div class="card mt24 demo"><p class="lbl">Режим проверки</p><p class="cap mt4">Временный блок. Перед запуском школьникам выключим его одной строкой.</p>
   <div class="seg mt12">${[[0, 'Как есть'], [7, 'Неделя'], [30, 'Месяц']].map(([d, t]) => `<button class="${(S.demoDay || 0) === d ? 'on' : ''}" data-a="demoday" data-v="${d}">${t}</button>`).join('')}</div>
   <p class="cap mt12">Примерь вайб города</p><div class="chips scrollx mt8">${ARCH.map((a) => `<button class="chip ${lookNow() === a.id ? 'on' : ''}" data-a="demolook" data-v="${a.id}">${cityName(a.id)}</button>`).join('')}</div>
-  <button class="subbtn" data-a="month">Экран «Мой месяц»</button><button class="subbtn" data-a="reset">Пройти вход заново</button></div>` : '';
+  <p class="cap mt12">Доступ</p><div class="seg mt8">${[[1, 'Всё открыто'], [0, 'Как у школьника']].map(([v, t]) => `<button class="${!!S.demoAll === !!v ? 'on' : ''}" data-a="demoall" data-v="${v}">${t}</button>`).join('')}</div>
+  <button class="subbtn" data-a="democoins">Добавить 200 вайбов</button><button class="subbtn" data-a="month">Экран «Мой месяц»</button><button class="subbtn" data-a="reset">Пройти вход заново</button></div>` : '';
 
 /* ---------- «Мой месяц» ---------- */
 const monthReady = () => S.m0 && S.m0.d && (Date.now() - new Date(S.m0.d)) >= 30 * 864e5;
@@ -1157,6 +1173,7 @@ function nextStep() {
   const duo = S.duoIn && friendBy(S.duoIn); if (duo && !S.paid['duo:' + duo.id]) return { k: 'Друг рядом', t: `${friendName(duo)} ждёт сравнения`, d: 'Его дом уже стоит в твоём городе. Посмотри, какой у вас дуэт.', btn: 'Сравнить вайбы', a: 'compat', v: duo.id };
   if (S.hold && byId(PROBES, S.hold.id) && (S.pro || !freeProbeUsed())) return { k: 'Смена ждёт тебя', t: 'Доиграй смену', d: `${byId(PROBES, S.hold.id).title}. Ты остановился на втором решении.`, btn: 'Продолжить', a: 'probe', v: S.hold.id };
   if (pod && !S.probes[pod.id] && (S.pro || !freeProbeUsed())) return { k: 'Следующий шаг · 3 минуты', t: 'Проживи смену', d: `${pod.title}. Решения, последствия и мини-игры — проверь, твоё ли это.`, btn: 'Начать смену', a: 'probe', v: pod.id, r: '+30 опыта · +15 вайбов · здание зажжётся' };
+  if (g !== '9' && !entDay().done) return { k: 'Следующий шаг · 7 минут', t: 'Разминка ЕНТ', d: '15 вопросов: математическая грамотность, чтение, история Казахстана. Ошибки сразу разберём.', btn: S.ent.run && S.ent.run.d === today() ? 'Продолжить' : 'Начать разминку', a: 'trainer', r: '+15 вайбов · +1 попытка в забеге' };
   if (!S.profile.ent && g !== '9') return { k: 'Следующий шаг · 1 минута', t: 'Узнай шанс на грант', d: 'Введи балл пробного ЕНТ — покажем оценку по каждому вузу.', btn: 'Ввести балл', a: GR ? 'radar' : 'tab', v: 'unis' };
   if (!S.umatch.done && umDeck().length) return { k: 'Следующий шаг · 2 минуты', t: 'Собери свои вузы', d: 'Вуз-матч: листай вузы с фото — зайдёт или мимо. Мэтчи попадут в твою ленту.', btn: 'Листать вузы', a: 'umatch', r: '+20 опыта · +20 вайбов' };
   const step = roadItems(g).find((t) => !S.road[t.id]);
@@ -1173,7 +1190,7 @@ TABS.home = () => {
   const dd = S.daily[today()] || {};
   const dq = dailyQuests(), dqn = dq.filter((q) => q.done).length;
   const quests = questList().filter((q) => !questDone(q)).length;
-  const feed = NEWS.filter((x) => myUnis().includes(x.uni)).slice(0, 3);
+  const feed = withPartner(NEWS.filter((x) => myUnis().includes(x.uni)), 3);
   const ns = nextStep(), top = dirRank().slice(0, 3), xpIn = S.xp % 100, st = streak();
   const dilNote = dil && dd.dil ? (dd.dil === 'a' ? dil.an : dil.bn) : '';
   return {
@@ -1181,8 +1198,17 @@ TABS.home = () => {
     layout: `<div class="hud"><button class="hud-me" data-a="tab" data-v="path" aria-label="Мой путь"><span class="ava">${myAva('lime')}</span><span><b>${esc(cityName(lookNow()))}</b><small>${esc(a.name)} · ур. ${level()}</small></span></button>
       <span class="grow"></span>${coinPill()}<span class="streak ${S.days[today()] ? 'hot' : ''}" aria-label="Серия дней">${ic('flame')} ${st}</span></div>
       <div class="scroll cscroll"><div class="cspace" aria-hidden="true"></div><div class="csheet"><div class="grab"></div><div class="pad home {E}">
-      ${ns ? `<div class="hero nstep"><span class="nstar">${starSvg(2.4)}</span><p class="cap">${esc(ns.k)}</p><p class="h2 mt4">${esc(ns.t)}</p><p class="bs mt8">${esc(ns.d)}</p>
-        <button class="mainbtn dark mt16" data-a="${ns.a}" data-v="${ns.v || ''}">${esc(ns.btn)} ${ic('chev')}</button>${ns.r ? `<p class="cap mt8 nrew">${esc(ns.r)}</p>` : ''}</div>` : ''}
+      ${ns ? `<button class="hero nstep slim" data-a="${ns.a}" data-v="${ns.v || ''}"><span class="grow"><span class="cap">${esc(ns.k)}</span><span class="h2">${esc(ns.t)}</span><span class="cap nrew">${esc(ns.r || ns.d)}</span></span><span class="ngo">${ic('chev', 2.6)}</span></button>` : ''}
+      <div class="hub mt12">
+        <button data-a="game"><i>${ic('game')}</i><b>Забег</b><span>${runsLeft() ? 'попыток: ' + runsLeft() : 'завтра снова'}</span></button>
+        <button data-a="trainer"><i>${ic('bolt')}</i><b>Тренажёр</b><span>${entDay().done ? 'сегодня готово' : 'ЕНТ · 15 вопр.'}</span></button>
+        <button data-a="radar"><i>${ic('eye')}</i><b>Грант-радар</b><span>${S.profile.ent ? 'балл ' + esc(S.profile.ent) : 'введи балл'}</span></button>
+        <button data-a="shop"><i>${ic('gift')}</i><b>Магазин</b><span>${S.coins} ${plural(S.coins, 'вайб', 'вайба', 'вайбов')}</span></button>
+        <button data-a="umatch"><i>${ic('heart')}</i><b>Вуз-матч</b><span>${umDeck().length ? 'листай вузы' : 'мэтчей: ' + S.umatch.likes.length}</span></button>
+        <button data-a="quests"><i>${ic('flag')}</i><b>Квесты</b><span>${quests ? quests + ' ' + plural(quests, 'активный', 'активных', 'активных') : 'все сделаны'}</span></button>
+        <button data-a="friends"><i>${ic('people')}</i><b>Друзья</b><span>${arr(S.friends).length ? 'рядом: ' + arr(S.friends).length : 'сравни вайб'}</span></button>
+        <button data-a="city" data-v="${LIV_CITIES().length ? (cityOf(byId(UNIS, myUnis()[0])) || LIV_CITIES()[0]).id : ''}"><i>${ic('home')}</i><b>Переезд</b><span>бюджет и общаги</span></button>
+      </div>
 
       <p class="sec"><span class="h3">Сегодня</span><span class="cap">${dqn === 3 ? 'всё закрыто · новое через' : dqn + ' из 3 · осталось'} <b id="cd">${untilMidnight()}</b></span></p>
       <div class="card tdy">
@@ -1198,14 +1224,6 @@ TABS.home = () => {
       <p class="sec"><span class="h3">Твои направления</span><button class="textbtn sm" data-a="mydirs">Все 5</button></p>
       <button class="card d3" data-a="mydirs">${top.map((d, i) => `<span class="d3i ${i === 0 ? 'first' : ''}"><i>${ic(d.id)}</i><b>${esc(d.name)}</b>${i === 0 ? '<span class="badge lime-b">топ</span>' : ''}</span>`).join('')}
         <span class="d3f"><span class="row" style="gap:8px"><span class="cap">Точность профиля: ${ACC[l].name}</span>${accBars(l)}</span><span class="cap">${esc(ACC[l].hint)}</span></span></button>
-
-      <p class="sec"><span class="h3">Расти и играй</span></p>
-      <div class="hub">
-        <button data-a="game"><i>${ic('game')}</i><b>Забег</b><span>${runsLeft() ? 'попыток: ' + runsLeft() : 'завтра снова'}</span></button>
-        <button data-a="quests"><i>${ic('flag')}</i><b>Квесты</b><span>${quests ? quests + ' ' + plural(quests, 'активный', 'активных', 'активных') : 'все сделаны'}</span></button>
-        <button data-a="friends"><i>${ic('people')}</i><b>Друзья</b><span>${arr(S.friends).length ? 'рядом: ' + arr(S.friends).length : 'сравни вайб'}</span></button>
-        <button data-a="radar"><i>${ic('doc')}</i><b>ЕНТ</b><span>${S.profile.ent ? 'балл ' + esc(S.profile.ent) : 'введи балл'}</span></button>
-      </div>
 
       <p class="sec"><span class="h3">Коллекция профессий</span><button class="textbtn sm" data-a="coll">${collCount()} из ${PROFS.length}</button></p>
       <div class="coll">${collSorted().slice(0, 10).map(collCard).join('')}</div>
@@ -1259,6 +1277,7 @@ TABS.profs = () => {
   };
 };
 /* список вузов вынесен отдельно: поиск обновляет только его, поле ввода не теряет фокус */
+const partnerPin = () => { const pu = partnerUni(); return pu ? `<div class="mt16">${uniCard(uniMatch(pu, uniDir()))}</div>` : ''; };
 function uniListHTML() {
   const t = S.uniTab; let list = t === 'for' ? ranked(uniDir()) : ranked();
   if (t === 'fav') list = list.filter((m) => S.favs.includes(m.u.id));
@@ -1267,6 +1286,8 @@ function uniListHTML() {
   const q = t === 'all' ? String(S.uniQ || '').trim().toLowerCase() : '';
   if (q) list = list.filter((m) => [m.u.name, m.u.short, m.u.city].concat(arr(m.u.programs)).join(' ').toLowerCase().includes(q));
   let locked = '';
+  /* партнёр — первым и на вкладке, которая открывается сразу (основатель, 23.12). Подбор под ним не меняется */
+  if (t === 'for') { const pu = partnerUni(); if (pu) list = list.filter((m) => m.u.id !== pu.id); }
   if (t === 'for' && !S.pro && list.length > 3) {
     const rest = list.slice(3); list = list.slice(0, 3);
     locked = `<button class="lockcard" data-a="paywall"><span class="blurnames">${rest.slice(0, 8).map((m) => esc(m.u.short || m.u.name)).join(' · ')}</span>
@@ -1278,16 +1299,17 @@ function uniListHTML() {
 TABS.unis = () => {
   const t = S.uniTab;
   const cities = [...new Set(UNIS.map((u) => u.city))];
-  const segs = `<div class="seg mt16">${[['for', 'Для тебя'], ['feed', 'Лента'], ['all', 'Все'], ['fav', 'Мои ' + S.favs.length]].map(([k, n]) => `<button class="${t === k ? 'on' : ''}" data-a="unitab" data-v="${k}">${n}</button>`).join('')}</div>`;
+  const segs = `<div class="seg mt16">${[['for', 'По вайбу'], ['feed', 'Новости'], ['all', 'Все'], ['fav', 'Мои ' + S.favs.length]].map(([k, n]) => `<button class="${t === k ? 'on' : ''}" data-a="unitab" data-v="${k}">${n}</button>`).join('')}</div>`;
   if (t === 'feed') {
     let list = NEWS;
     if (S.feedF === 'my') list = list.filter((n) => myUnis().includes(n.uni));
+    if (S.feedF !== 'events') list = withPartner(list);
     if (S.feedF === 'events') list = list.filter((n) => n.eventDate && n.eventDate >= today()).sort((a, b) => a.eventDate.localeCompare(b.eventDate));
     return {
       key: 'app-unis-feed',
-      html: `<div class="pad {E}"><p class="h1">Университеты</p>${segs}
+      html: `<div class="pad {E}"><p class="h1">Вузы по вайбу</p>${segs}
         <div class="chips mt12">${[['my', 'Мои вузы'], ['events', 'Ближайшие'], ['all', 'Все вузы']].map(([k, n]) => `<button class="chip ${S.feedF === k ? 'on' : ''}" data-a="feedf" data-v="${k}">${n}</button>`).join('')}</div>
-        <button class="hero row mt16" style="width:100%;text-align:left" data-a="digest"><span class="grow"><span class="cap" style="display:block">Каждый понедельник в боте</span><span class="h3" style="display:block;margin-top:4px">Дайджест недели</span></span>${ic('chev')}</button>
+        <button class="hero row mt16" style="width:100%;text-align:left" data-a="digest"><span class="grow"><span class="cap" style="display:block">Главное за неделю</span><span class="h3" style="display:block;margin-top:4px">Дайджест недели</span></span>${ic('chev')}</button>
         <div class="stack mt16">${list.map(newsItem).join('') || `<div class="empty"><p class="lbl">Пока тихо</p><p class="bs mt8">Подпишись на вузы — жми «Следить» в карточке вуза.</p></div>`}</div>
         <p class="note mt16">Новости и события — из официальных источников вузов, ссылка в каждой карточке.</p></div>`
     };
@@ -1296,17 +1318,15 @@ TABS.unis = () => {
   const head = { for: ud ? `Только вузы, где учат на «${ud.name}»${udProfs.length ? ' — ' + udProfs.join(', ') : ''}. Порядок — по мэтчу с твоим вайбом «${myArch().name}».` : 'Подобрали под твоё направление и вайб.', all: `Все ${UNIS.length} ${plural(UNIS.length, 'вуз', 'вуза', 'вузов')}: сначала те, что на слуху.`, fav: 'Твой шортлист: за этими вузами следим и считаем шанс на грант.' }[t] || '';
   return {
     key: 'app-unis-' + t,
-    html: `<div class="pad {E}"><p class="h1">Университеты</p>${segs}
-      <p class="bs mt12" style="color:var(--text-2)">${head}</p>
+    html: `<div class="pad {E}"><p class="h1">Вузы по вайбу</p>${segs}
+      ${t === 'for' ? partnerPin() : ''}<p class="bs mt16" style="color:var(--text-2)">${head}</p>
       ${t === 'for' ? `<div class="chips scrollx mt12" aria-label="Твои направления">${dirRank().slice(0, 3).map((d, i) => `<button class="chip ${uniDir() === d.id ? 'on' : ''}" data-a="unidir" data-v="${d.id}">${ic(d.id)} ${esc(d.name)}${i === 0 ? ' · главное' : ''}</button>`).join('')}</div>` : ''}
       ${t === 'all' ? `<label class="search mt12">${ic('search')}<span class="sr">Поиск вуза</span><input id="uq" type="search" placeholder="Название, город или программа" value="${esc(S.uniQ || '')}" autocomplete="off"></label>` : ''}
       <div class="chips scrollx mt12"><button class="chip ${!S.uniCity ? 'on' : ''}" data-a="unicity" data-v="">Все города</button>${cities.map((c) => `<button class="chip ${S.uniCity === c ? 'on' : ''}" data-a="unicity" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
       ${t === 'for' ? `<button class="umhero mt16" data-a="umatch"><span class="umst">${ic('heart')}</span><span class="grow"><span class="lbl" style="display:block">Вуз-матч</span><span class="cap" style="display:block;margin-top:2px;color:inherit;opacity:.7">${umDeck().length ? `Листай ${umDeck().length} ${plural(umDeck().length, 'вуз', 'вуза', 'вузов')}: зайдёт или мимо` : `Мэтчей: ${S.umatch.likes.length} — посмотреть`}</span></span>${ic('chev')}</button>` : ''}
-      ${t === 'for' ? `<div class="mt16">${S.profile.ent && GR ? radarHero() : S.profile.ent ? '' : scoreBox(true)}</div>` : ''}
-      ${t === 'for' && LIV_CITIES().length ? `<button class="list-item mt12" data-a="city" data-v="${(cityOf(byId(UNIS, myUnis()[0])) || LIV_CITIES()[0]).id}"><span class="num">${ic('home')}</span><span class="grow"><span class="lbl" style="display:block">Переезд</span><span class="cap" style="display:block;margin-top:2px">Сколько стоит жить студенту и какие общаги</span></span><span class="chev">${ic('chev')}</span></button>` : ''}
       ${t === 'fav' && S.favs.length >= 2 ? `<button class="mainbtn mt16" data-a="compare">${ic('scale2')} Сравнить вузы бок о бок${S.pro ? '' : ' · Pro'}</button>` : ''}
       <div class="stack mt16" style="gap:12px" id="unilist">${uniListHTML()}</div>
-      <p class="note mt16">«Для тебя»: сначала отбираем вузы со специальностями под направление, потом ставим по мэтчу вайба. Вуз-партнёр помечен огоньком и стоит первым во вкладке «Все», но на этот порядок не влияет.</p></div>`
+      <p class="note mt16">«По вайбу»: сначала отбираем вузы со специальностями под направление, потом ставим по мэтчу вайба. Вуз-партнёр закреплён сверху и помечен огоньком — это платное место. На порядок остальных он не влияет.</p></div>`
   };
 };
 TABS.path = () => {
@@ -1336,15 +1356,165 @@ TABS.path = () => {
       ${passport.length ? `<div class="stack">${passport.map((x) => `<${x.pr ? `button data-a="road" data-v="${x.id}"` : 'div'} class="list-item" style="text-align:left">${x.pr && x.pr.img ? `<img class="pfthumb" src="${x.pr.img}" alt="">` : `<span class="num">${ic('check', 2.5)}</span>`}<span class="grow"><span class="bs" style="display:block">${esc(x.t)}</span>${x.pr ? `<span class="cap pfline">«${esc(x.pr.learn)}»</span>` : ''}</span>${x.pr ? `<span class="chev">${ic('chev')}</span>` : ''}</${x.pr ? 'button' : 'div'}>`).join('')}</div>` : `<div class="card"><p class="bs">Тут соберётся всё, что ты реально сделал: пробы, квесты, курсы, олимпиады. В 11 классе пригодится для мотивационных писем.</p></div>`}
       <p class="sec"><span class="h3">Тесты</span><span class="row" style="gap:8px"><span class="cap">точность: ${ACC[l].name}</span>${accBars(l)}</span></p>
       <div class="stack">${tests.map(([n, d, done, act]) => `<button class="list-item" data-a="${act}"><span class="num">${done ? ic('check', 2.5) : ic('play')}</span><span class="grow"><span class="lbl" style="display:block">${n}</span><span class="cap" style="display:block;margin-top:2px">${done ? 'Пройден · можно заново' : d}</span></span><span class="chev">${ic('chev')}</span></button>`).join('')}</div>
-      <p class="sec"><span class="h3">Для родителей</span></p>
-      <button class="list-item" data-a="paywall" data-v="parent"><span class="num">${ic('doc')}</span><span class="grow"><span class="lbl" style="display:block">Отчёт для родителей</span><span class="cap" style="display:block;margin-top:2px">PDF: профиль, направления, вузы и план · 250 Stars</span></span><span class="chev">${ic('chev')}</span></button>
+      <p class="sec"><span class="h3">Отчёт и магазин</span></p>
+      <button class="list-item" data-a="report"><span class="num">${ic('doc')}</span><span class="grow"><span class="lbl" style="display:block">Профессиональный отчёт</span><span class="cap" style="display:block;margin-top:2px">${hasReport() ? 'Открыт · кто ты, 10 профессий, вузы и план' : 'Кто ты, 10 профессий, вузы и план · 500 Stars'}</span></span><span class="chev">${ic('chev')}</span></button>
+      <button class="list-item mt8" data-a="shop"><span class="num">${ic('gift')}</span><span class="grow"><span class="lbl" style="display:block">Магазин</span><span class="cap" style="display:block;margin-top:2px">На что потратить вайбы · у тебя ${S.coins}</span></span><span class="chev">${ic('chev')}</span></button>
       <button class="list-item mt8" data-a="gift"><span class="num">${ic('gift')}</span><span class="grow"><span class="lbl" style="display:block">Ввести подарочный код</span><span class="cap" style="display:block;margin-top:2px">Если доступ купил родитель</span></span><span class="chev">${ic('chev')}</span></button>
       <p class="sec"><span class="h3">Настройки</span></p>
       <div class="stack"><button class="list-item" data-a="botlater"><span class="num">${ic('bell')}</span><span class="grow lbl">Уведомления в боте: ${S.notify === false ? 'выкл' : 'вкл'}</span><span class="chev">${ic('chev')}</span></button>
-      <button class="list-item" data-a="toast" data-v="Казахский появится после проверки носителем языка"><span class="num">${ic('globe')}</span><span class="grow lbl">Язык: русский</span><span class="chev">${ic('chev')}</span></button></div>
+      <div class="list-item"><span class="num">${ic('globe')}</span><span class="grow lbl">Язык: русский</span></div></div>
       <p class="note mt24">VibeU даёт ориентиры, а не вердикты. Шанс на грант — оценка, а не гарантия. Твои контакты не продаём и не передаём вузам и партнёрам.</p>
     </div>`
   };
+};
+
+/* ---------- Поступление ---------- */
+const num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '\u00A0');
+const hasReport = () => !!(S.report || (S.pro && S.proPlan === 'pass'));
+const moveId = () => (LIV_CITIES().length ? (cityOf(byId(UNIS, myUnis()[0])) || LIV_CITIES()[0]).id : '');
+const li = (icon, t, d, a, v, tag) => `<button class="list-item" data-a="${a}" data-v="${v || ''}"><span class="num">${ic(icon)}</span><span class="grow"><span class="lbl" style="display:block">${t}</span><span class="cap" style="display:block;margin-top:2px">${d}</span>${tag ? `<span style="display:block;margin-top:6px">${tag}</span>` : ''}</span><span class="chev">${ic('chev')}</span></button>`;
+TABS.adm = () => {
+  const g = String(S.profile.grade || '10'), d = entDay(), run = S.ent.run && S.ent.run.d === today() ? S.ent.run : null, pair = GR && grPairs().length ? myPair() : null;
+  const pent = questList().find((q) => q.id === 'p-ent'), rules = rulesSorted();
+  const ev = NEWS.filter((n) => n.eventDate && n.eventDate >= today()).sort((a, b) => a.eventDate.localeCompare(b.eventDate)).slice(0, 4);
+  const steps = roadItems(g).filter((t) => !S.road[t.id]).slice(0, 3);
+  return {
+    html: `<div class="pad {E}"><p class="h1">Поступление</p><p class="bs mt8" style="color:var(--text-2)">Тренажёр ЕНТ, шанс на грант, пара предметов и переезд — всё, что нужно до зачисления.</p>
+      ${ENT.length ? `<div class="hero nstep mt16"><span class="nstar">${starSvg(2.4)}</span><p class="cap">Тренажёр ЕНТ · 7 минут</p><p class="h2 mt4">${d.done ? `Сегодня: ${d.score} из ${d.total}` : run ? `Вопрос ${run.a.length + 1} из ${run.ids.length}` : 'Разминка дня: 15 вопросов'}</p>
+        <p class="bs mt8">${d.done ? (S.pro || d.extra >= d.done ? 'Можно ещё одну: вопросы будут другие.' : 'Завтра будут новые вопросы.') : 'Математическая грамотность, чтение и история Казахстана — три обязательных предмета.'}</p>
+        <button class="mainbtn dark mt16" data-a="trainer">${d.done ? 'Разбор и вторая разминка' : run ? 'Продолжить' : 'Начать разминку'} ${ic('chev')}</button>
+        ${d.done ? '' : '<p class="cap mt8 nrew">+15 вайбов · +1 попытка в забеге</p>'}</div>${entWeek()}` : ''}
+      <p class="sec"><span class="h3">Грант-радар</span>${S.profile.ent ? '<button class="textbtn sm" data-a="radar">Открыть</button>' : ''}</p>
+      ${S.profile.ent && GR ? radarHero() : scoreBox(false)}
+      ${S.profile.ent ? '' : `<button class="subbtn mt8" data-a="radar">Как работает грант-радар</button>`}
+      <div class="stack mt12">
+        ${pair ? li('split', 'Пара предметов', `${S.profile.pair ? 'Твоя' : 'Подходит под твоё направление'}: ${esc(pairName(pair))}`, 'radar') : ''}
+        ${li('home', 'Переезд', 'Сколько стоит жить студенту и какие общаги', 'city', moveId())}
+        ${li('scale2', 'Сравнить вузы', S.favs.length >= 2 ? 'Твой шортлист бок о бок' : 'Добавь два вуза в шортлист', S.favs.length >= 2 ? 'compare' : 'unitabfav')}
+        ${pent ? li('doc', esc(pent.title), esc(pent.time || ''), 'quest', 'p-ent', partnerTag(true)) : ''}
+      </div>
+      ${steps.length ? `<p class="sec"><span class="h3">Твои шаги · ${esc(g)} класс</span><button class="textbtn sm" data-a="tab" data-v="path">Весь план</button></p>${roadList(steps)}` : ''}
+      ${rules.length ? `<p class="sec"><span class="h3">Как дают гранты</span><span class="cap">листай →</span></p><div class="fcards scrollx">${rules.slice(0, 5).map(ruleCard).join('')}</div>` : ''}
+      ${ev.length ? `<p class="sec"><span class="h3">Ближайшее в вузах</span><button class="textbtn sm" data-a="newsall">Все</button></p><div class="stack">${ev.map(newsItem).join('')}</div>` : ''}
+      <p class="note mt16">Шанс на грант — оценка по прошлым годам, а не гарантия.</p></div>`
+  };
+};
+
+/* ---------- Тренажёр ЕНТ: 15 вопросов в день, свои вопросы (data/ent_mr.json, data/ent_h.json) ---------- */
+const ENT = arr(D.ent);
+const ENT_S = { math: 'Математическая грамотность', read: 'Грамотность чтения', hist: 'История Казахстана' };
+const entQ = (id) => ENT.find((q) => q.id === id);
+function entDay(make) { const k = today(), e = S.ent.days[k]; if (e || !make) return e || {}; return (S.ent.days[k] = { done: 0 }); }
+const entCan = () => { const d = entDay(); return S.pro || (d.done || 0) < 1 + (d.extra || 0); };
+/* сначала вопросы, которых ещё не было; чтение — целым текстом с четырьмя вопросами */
+function entPick() {
+  const seen = S.ent.seen, sh = (a) => a.map((x) => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+  const by = (k) => sh(ENT.filter((q) => q.s === k)).sort((a, b) => (seen[a.id] || 0) - (seen[b.id] || 0));
+  const texts = {}; ENT.filter((q) => q.s === 'read').forEach((q) => { (texts[q.text] = texts[q.text] || []).push(q); });
+  const read = sh(Object.values(texts)).sort((a, b) => (seen[a[0].id] || 0) - (seen[b[0].id] || 0))[0] || [];
+  return by('math').slice(0, 5).concat(read.slice(0, 4), by('hist').slice(0, 6)).map((q) => q.id);
+}
+function entStart() {
+  if (!entCan()) { render(); return; }
+  S.ent.run = { d: today(), ids: entPick(), a: [], cur: null }; haptic('tap'); save(); render(); track('ent_start', {});
+}
+function entAnswer(k) {
+  const r = S.ent.run; if (!r || r.cur != null) return; r.cur = k; const q = entQ(r.ids[r.a.length]); haptic(k === q.c ? 'ok' : 'sel'); save(); render();
+}
+function entNext() {
+  const r = S.ent.run; if (!r || r.cur == null) return; const q = entQ(r.ids[r.a.length]); S.ent.seen[q.id] = (S.ent.seen[q.id] || 0) + 1; r.a.push(r.cur); r.cur = null;
+  if (r.a.length < r.ids.length) { save(); render(); return; }
+  const ok = r.ids.filter((id, i) => entQ(id).c === r.a[i]).length, d = entDay(1), first = !d.done;
+  d.done = (d.done || 0) + 1; d.score = ok; d.total = r.ids.length; d.last = { ids: r.ids, a: r.a }; d.open = 0; S.ent.run = null; save(); render();
+  track('ent_done', { score: ok }); if (first) reward(0, 15, 'разминка'); if (ok >= 12) setTimeout(confetti, 150);
+}
+function entWeek() {
+  const l = []; for (let i = 6; i >= 0; i--) { const dt = new Date(); dt.setDate(dt.getDate() - i); const e = S.ent.days[localDay(dt)]; l.push([['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'][dt.getDay()], e && e.done ? e.score : null, e && e.total, i === 0]); }
+  return `<div class="card entw mt12">${l.map(([n, v, t, now]) => `<span class="${now ? 'now' : ''}"><i>${v == null ? '' : `<b style="height:${Math.max(12, Math.round(v / (t || 15) * 100))}%"></b>`}</i><em>${v == null ? '·' : v}</em><small>${n}</small></span>`).join('')}</div>`;
+}
+SCREENS.ent = {
+  render() {
+    const r = S.ent.run && S.ent.run.d === today() ? S.ent.run : null, d = entDay();
+    if (!ENT.length) return { back: true, html: '<div class="pad {E}"><p class="h1">Тренажёр ЕНТ</p><div class="card mt16"><p class="bs">Вопросы не загрузились. Закрой приложение и открой ещё раз.</p></div></div>' };
+    if (r) {
+      const i = r.a.length, q = entQ(r.ids[i]), ans = r.cur != null, ok = ans && r.cur === q.c, par = PARTNER_DEMO && i === 4;
+      return { back: true, key: 'ent-' + i, html: `<div class="qwrap {E}">${prog(i + 1, r.ids.length)}<div class="row mt16" style="gap:8px;flex-wrap:wrap"><span class="cap">${ENT_S[q.s]} · ${esc(q.topic)}</span>${par ? partnerTag(true) : ''}</div>
+        ${par ? '<p class="cap mt4">Так выглядит вопрос от центра подготовки</p>' : ''}
+        ${q.text ? `<div class="card mt12 enttext"><p class="bs">${esc(q.text)}</p></div>` : ''}<p class="qtitle sm">${esc(q.t)}</p>
+        <div class="stack">${q.o.map((o, k) => `<button class="opt entopt ${ans ? (k === q.c ? 'right' : k === r.cur ? 'wrong' : 'dim') : ''}" data-a="entans" data-v="${k}" ${ans ? 'disabled' : ''}><span class="ck">${ans && k === r.cur && !ok ? ic('close', 3) : ic('check', 3)}</span>${esc(o)}</button>`).join('')}</div>
+        ${ans ? `<p class="lbl mt16">${ok ? 'Верно' : 'Мимо. Разбор — в конце разминки'}</p>` : ''}</div>`,
+        main: ans ? { text: i + 1 < r.ids.length ? 'Дальше' : 'Итог', a: 'entnext' } : null };
+    }
+    if (d.done && d.last) return entResult(d);
+    return { back: true, key: 'ent-0', html: `<div class="pad {E}"><p class="cap">Тренажёр ЕНТ</p><p class="h1 mt4">Разминка дня</p><p class="body mt8">15 вопросов за 7 минут. Можно прерваться и продолжить позже.</p>
+        <div class="stack mt16">${[['math', 5], ['read', 4], ['hist', 6]].map(([k, n]) => `<div class="list-item"><span class="num">${n}</span><span class="grow"><span class="lbl" style="display:block">${ENT_S[k]}</span><span class="cap" style="display:block;margin-top:2px">${{ math: 'Проценты, таблицы, логика — без формул', read: 'Один текст и четыре вопроса', hist: 'От древности до независимости' }[k]}</span></span></div>`).join('')}</div>
+        ${entWeek()}<p class="note mt16">Вопросы свои, по темам обязательных предметов ЕНТ. Это тренировка, а не пробный экзамен: балл ЕНТ по ней не считаем.</p></div>`, main: { text: 'Начать разминку', a: 'entstart' } };
+  }
+};
+function entResult(d) {
+  const L = d.last.ids.map((id, i) => ({ q: entQ(id), a: d.last.a[i] })).filter((x) => x.q), bad = L.filter((x) => x.a !== x.q.c), all = S.pro || d.open, show = all ? bad : bad.slice(0, 3), rest = bad.length - show.length;
+  const sub = Object.keys(ENT_S).map((k) => { const l = L.filter((x) => x.q.s === k); return [k, l.filter((x) => x.a === x.q.c).length, l.length]; }).filter((x) => x[2]), weak = sub.slice().sort((a, b) => a[1] / a[2] - b[1] / b[2])[0];
+  const can = entCan(), ok = S.coins >= EXTRA_COST;
+  return { back: true, key: 'ent-res-' + d.done, html: `<div class="pad {E}"><p class="cap">Разминка ЕНТ · ${fmtDate(today())}</p><p class="h1 mt4">${d.score} из ${d.total}</p>
+      <div class="card stack mt16" style="gap:12px">${sub.map(([k, v, t]) => `<div><div class="row"><span class="bs grow">${ENT_S[k]}</span><b class="cap">${v} из ${t}</b></div><div class="bar mt4"><i style="width:${v / t * 100}%"></i></div></div>`).join('')}</div>
+      ${bad.length ? `<p class="bs mt12">Больше всего ошибок: <b>${ENT_S[weak[0]].toLowerCase()}</b>.</p><p class="sec"><span class="h3">Разбор ошибок</span><span class="cap">${show.length} из ${bad.length}</span></p>` : '<div class="hero mt16"><p class="h3">Без ошибок</p><p class="bs mt4">Все ответы верные.</p></div>'}
+      <div class="stack" style="gap:10px">${show.map((x) => `<div class="card"><p class="cap">${ENT_S[x.q.s]} · ${esc(x.q.topic)}</p><p class="lbl mt4">${esc(x.q.t)}</p><p class="bs mt8">Твой ответ: ${esc(x.q.o[x.a])}</p><p class="bs mt4"><b>Верно: ${esc(x.q.o[x.q.c])}</b></p><p class="bs mt8" style="color:var(--text-2)">${esc(x.q.e)}</p></div>`).join('')}
+      ${rest > 0 ? `<div class="card"><p class="lbl">Ещё ${rest} ${plural(rest, 'разбор', 'разбора', 'разборов')}</p><p class="bs mt4">Завтра будут новые вопросы и новые три разбора.</p><button class="mainbtn mt12" data-a="entopen" ${ok ? '' : 'disabled'}>${ok ? `Открыть за ${EXTRA_COST} вайбов` : `Не хватает ${EXTRA_COST - S.coins} вайбов`}</button><button class="subbtn" data-a="paywall">Все разборы — в Pro</button></div>` : ''}</div>
+      ${can ? '' : `<div class="card mt12"><p class="lbl">Вторая разминка сегодня</p><p class="bs mt4">Другие 15 вопросов. Завтра — снова бесплатно.</p><button class="mainbtn mt12" data-a="entmore" ${ok ? '' : 'disabled'}>${ok ? `Открыть за ${EXTRA_COST} вайбов` : `Не хватает ${EXTRA_COST - S.coins} вайбов`}</button><button class="subbtn" data-a="paywall">Без лимита — в Pro</button></div>`}
+      <button class="subbtn mt12" data-a="radar">Грант-радар: вбить балл настоящего пробника</button></div>`,
+    main: can ? { text: 'Ещё 15 вопросов', a: 'entstart' } : { text: 'К поступлению', a: 'tab', v: 'adm' } };
+}
+
+/* ---------- Магазин: вайбы открывают добавку и призы партнёров, скинов нет ---------- */
+const PRIZES = [
+  { id: 'ent', name: 'Скидка 20% на курс подготовки к ЕНТ', price: 200, by: 'Центр подготовки к ЕНТ' },
+  { id: 'ielts', name: 'Пробный урок IELTS', price: 150, by: 'Школа английского' },
+  { id: 'merch', name: 'Мерч и экскурсия по кампусу', price: 250, by: 'Вуз-партнёр' },
+  { id: 'tour', name: 'Экскурсия в офис IT-компании', price: 300, by: 'IT-компания' }
+];
+SCREENS.shop = {
+  render() {
+    const d = entDay(), buy = (a, price, off) => off ? `<span class="cap">${off}</span>` : `<button class="minibtn ${S.coins >= price ? 'go' : ''}" data-a="${a}">${coin(price)}</button>`;
+    const row = (icon, t, sub, right) => `<div class="prize"><span class="pic">${ic(icon)}</span><span class="grow"><span class="lbl" style="display:block">${t}</span><span class="cap" style="display:block;margin-top:2px">${sub}</span></span>${right}</div>`;
+    return { back: true, key: 'shop', html: `<div class="pad {E}"><p class="h1">Магазин</p><p class="bs mt8" style="color:var(--text-2)">Вайбы даём за дела: смены, разминки, шаги плана. Здесь их тратят.</p><div class="row mt12">${coinPill()}</div>
+      <p class="sec"><span class="h3">Добавка на сегодня</span></p><div class="stack" style="gap:10px">
+        ${row('play', 'Ещё одна смена', 'Проба профессии сверх дневной', buy('shopshift', EXTRA_COST, S.pro ? 'без лимита' : ''))}
+        ${row('bolt', 'Вторая разминка ЕНТ', 'Другие 15 вопросов', buy('entmore', EXTRA_COST, S.pro ? 'без лимита' : (d.extra || 0) >= Math.max(1, d.done || 0) ? 'открыта' : ''))}
+        ${row('bulb', 'Все разборы ошибок', 'За сегодняшнюю разминку', d.done ? buy('entopen', EXTRA_COST, S.pro || d.open ? 'открыты' : '') : '<button class="textbtn sm" data-a="trainer">К разминке</button>')}</div>
+      ${PARTNER_DEMO ? `<p class="sec"><span class="h3">Призы партнёров</span></p><div class="stack" style="gap:10px">${PRIZES.map((z) => { const got = S.prizes[z.id]; return `<div class="prize ${got ? 'got' : ''}"><span class="pic">${ic('gift')}</span><span class="grow"><span class="cap">${esc(z.by)}</span> ${partnerTag(true)}<span class="lbl" style="display:block;margin-top:4px">${esc(z.name)}</span>${got ? `<span class="cap" style="display:block;margin-top:4px">Код-пример: <b>${esc(got)}</b></span>` : ''}</span>${got ? `<span class="badge lime-b">${ic('check')}</span>` : `<button class="minibtn ${S.coins >= z.price ? 'go' : ''}" data-a="redeem" data-v="${z.id}">${coin(z.price)}</button>`}</div>`; }).join('')}</div>` : ''}
+      <p class="sec"><span class="h3">За Stars</span></p><div class="stack" style="gap:10px">
+        ${li('star', 'VibeU Pro', '450 Stars в месяц · всё без лимита', 'paywall', 'sub')}
+        ${li('flag', 'Пропуск «до ЕНТ»', '1 800 Stars · 6 месяцев по цене 4, отчёт внутри', 'paywall', 'pass')}
+        ${li('doc', 'Профессиональный отчёт', hasReport() ? 'Открыт' : '500 Stars · один раз', 'report')}</div>
+      <p class="note mt16">Попытки в забеге не продаём ни за вайбы, ни за Stars.${PARTNER_DEMO ? ' Призы с пометкой «пример» показывают, как это работает с партнёрами. Приз выдаём кодом — контакты партнёрам не передаём.' : ''}</p></div>` };
+  }
+};
+
+/* ---------- Профессиональный отчёт (ответ основателя № 10) ---------- */
+function topProfs(n) {
+  const rank = dirRank().map((d) => d.id), out = [];
+  for (let k = 0; out.length < n && k < 12; k++) rank.slice(0, 5).forEach((d, i) => { const l = PROFS.filter((p) => p.direction === d); if (l[k] && k < 4 - Math.min(i, 3) + 1) out.push(l[k]); });
+  return out.slice(0, n).sort((a, b) => rank.indexOf(a.direction) - rank.indexOf(b.direction));
+}
+SCREENS.report = {
+  render() {
+    const a = myArch(), b = secondArch(), own = hasReport(), dirs = dirRank().slice(0, 3), g = String(S.profile.grade || '10'), l = accLevel(), ps = topProfs(10);
+    const rs = riasec(), it = Object.keys(rs).map((k) => [byId(ITYPES, k), rs[k]]).filter((x) => x[0]).sort((x, y) => y[1] - x[1]);
+    const ms = ranked().slice(0, 5), pair = GR && grPairs().length ? myPair() : null, steps = roadItems(g).filter((t) => !S.road[t.id]).slice(0, 5);
+    const sec = (n, t, h) => `<p class="sec"><span class="h3">${n}. ${t}</span></p>${h}`;
+    const body = sec(2, 'Интересы', `<div class="card stack" style="gap:10px">${interestsDone() ? it.map(([t, v]) => `<div class="cm"><span>${esc(t.name)}</span><span class="cbar"><i class="me" style="width:${Math.round(v * 100)}%"></i></span><b class="cap">${Math.round(v * 100)}%</b></div>`).join('') : '<p class="bs">Пройди карточки интересов в «Моём пути» — здесь появится график.</p>'}</div>`)
+      + sec(3, 'Направления', `<div class="stack">${dirs.map((d, i) => `<div class="card"><p class="cap">${i + 1} место</p><p class="lbl mt4">${esc(d.name)}</p><p class="bs mt4">${esc(d.desc || '')}</p>${d.entSubjects ? `<p class="cap mt8">ЕНТ: ${esc(d.entSubjects)}</p>` : ''}</div>`).join('')}</div>`)
+      + sec(4, `${ps.length} профессий под тебя`, `<div class="stack">${ps.map((p, i) => `<button class="list-item" data-a="prof" data-v="${p.id}"><span class="num">${i + 1}</span><span class="grow"><span class="lbl" style="display:block">${esc(p.name)}</span><span class="cap" style="display:block;margin-top:2px">${esc((byId(DIRS, p.direction) || {}).name || '')} · прокачать: ${esc(arr(p.skills).slice(0, 2).map(low1).join(', '))}</span></span><span class="chev">${ic('chev')}</span></button>`).join('')}</div>`)
+      + sec(5, 'Вузы по вайбу', `<div class="stack">${ms.map((m) => `<button class="list-item" data-a="uni" data-v="${m.u.id}">${uniLogo(m.u)}<span class="grow"><span class="lbl" style="display:block">${esc(m.u.short || m.u.name)}</span><span class="cap" style="display:block;margin-top:2px">${esc(m.u.city)} · ${vibeWord(m)}</span><span class="bs" style="display:block;margin-top:4px">${matchWhy(m, true)}</span></span></button>`).join('')}</div>`)
+      + sec(6, 'ЕНТ и грант', `<div class="card">${pair ? `<p class="lbl">Пара предметов: ${esc(pairName(pair))}</p>` : ''}<p class="bs mt4">${S.profile.ent ? `Балл пробника ${esc(S.profile.ent)}. По твоим вузам — ${esc(radarSummary())}.` : 'Балла пробника ещё нет. Введи его в грант-радаре — здесь появится оценка по вузам.'}</p><button class="subbtn mt12" data-a="radar">Открыть грант-радар</button></div>`)
+      + sec(7, `План: ${esc(g)} класс`, `<div class="stack">${steps.map((t, i) => `<div class="list-item"><span class="num">${i + 1}</span><span class="grow"><span class="lbl" style="display:block">${esc(clean(t.title))}</span><span class="cap" style="display:block;margin-top:2px">${esc(clean(t.desc))}</span></span></div>`).join('') || '<div class="card"><p class="bs">Все шаги этого класса сделаны.</p></div>'}</div>`);
+    return { back: true, key: 'report', html: `<div class="pad {E}"><p class="cap">${fmtDate(today())} · ${esc(g)} класс · точность: ${ACC[l].name}</p><p class="h1 mt4">Профессиональный отчёт</p>
+      <p class="bs mt8" style="color:var(--text-2)">Собран по твоим ответам, сменам и шагам. Обновляется сам. Можно показать родителям или классному руководителю.</p>
+      ${sec(1, 'Кто ты', `<div class="hero row"><span class="ava l">${myAva('lime')}</span><div class="grow"><p class="h2">${esc(a.name)}</p>${b ? `<p class="cap mt4">Второй вайб — ${esc(b.name)}</p>` : ''}</div></div><div class="card mt8"><p class="bs">${esc(a.description || a.tagline || '')}</p><p class="lbl mt12">Сильные стороны</p><div class="chips mt8">${arr(a.strengths).map((x) => `<span class="chip" style="display:inline-flex;align-items:center">${esc(x)}</span>`).join('')}</div></div>`)}
+      ${own ? body : `<div class="lockwrap repcut mt16"><div class="blur" aria-hidden="true" inert>${body}</div></div><div class="card mt12"><p class="lbl">Дальше в отчёте</p><p class="bs mt4">Интересы, 3 направления, ${ps.length} профессий, вузы по вайбу, ЕНТ и план на класс.</p></div>`}
+      <p class="note mt16">Это ориентир, а не диагноз и не вердикт: отчёт помогает выбрать, что проверить дальше. Психологическую консультацию он не заменяет.</p></div>`,
+      main: own ? null : { text: 'Открыть отчёт — 500 Stars', a: 'paywall', v: 'report' } };
+  }
 };
 
 /* Коллекция */
@@ -1369,7 +1539,7 @@ SCREENS.quests = {
       back: true,
       html: `<div class="pad {E}"><p class="h1">Квесты</p><p class="bs mt8" style="color:var(--text-2)">Реальные дела, которые приближают к выбору: сходить в вуз, спросить студента, решить задание партнёра. За них — опыт и вайбы.</p>
         <div class="seg mt16">${[['all', 'Все'], ['vibeu', 'VibeU'], ['partner', 'Партнёры']].map(([k, n]) => `<button class="${f === k ? 'on' : ''}" data-a="questf" data-v="${k}">${n}</button>`).join('')}</div>
-        <div class="stack mt16" style="gap:10px">${open.map(questCard).join('') || '<p class="empty">Все квесты выполнены. Новые — в понедельник.</p>'}</div>
+        <div class="stack mt16" style="gap:10px">${open.map(questCard).join('') || '<p class="empty">Все квесты выполнены.</p>'}</div>
         ${done.length ? `<p class="sec"><span class="h3">Выполнено</span></p><div class="stack" style="gap:10px">${done.map(questCard).join('')}</div>` : ''}
         <p class="note mt16">Квесты партнёров помечены «Партнёр». В прототипе это примеры — без настоящих брендов. Контакты партнёрам не передаём: приз выдаём кодом.</p></div>`
     };
@@ -1493,14 +1663,15 @@ SCREENS.digest = {
     const mine = myUnis(); const tops = dirRank().slice(0, 3).map((x) => x.id);
     const soon = NEWS.filter((n) => n.eventDate && n.eventDate >= today()).sort((a, b) => a.eventDate.localeCompare(b.eventDate));
     const mySoon = soon.filter((n) => mine.includes(n.uni)).slice(0, 4);
-    const fresh = NEWS.filter((n) => mine.includes(n.uni) && !mySoon.includes(n)).slice(0, 3);
+    const pu = partnerUni(), pn = pu ? NEWS.filter((n) => n.uni === pu.id).slice(0, 2) : [];
+    const fresh = NEWS.filter((n) => mine.includes(n.uni) && !mySoon.includes(n) && !pn.includes(n)).slice(0, 3);
     const other = soon.filter((n) => !mine.includes(n.uni) && arr(n.directions).some((d) => tops.includes(d))).slice(0, 3);
     const sec = (t, l) => l.length ? `<p class="sec"><span class="h3">${t}</span></p><div class="stack">${l.map(newsItem).join('')}</div>` : '';
     return {
       back: true, key: 'digest',
       html: `<div class="pad {E}"><p class="cap">Дайджест недели · ${fmtDate(today())}</p><p class="h1 mt4">Что происходит в твоих вузах</p>
         <p class="bs mt8" style="color:var(--text-2)">${S.follow.length ? 'Слежу за' : 'Подобрал по профилю'}: ${mine.map((id) => esc((byId(UNIS, id) || {}).short || id)).join(', ')}.${S.follow.length ? '' : ' Жми «Следить» в карточке вуза — будет точнее.'}</p>
-        ${sec('Ближайшее в твоих вузах', mySoon)}${sec('Новости твоих вузов', fresh)}${sec('Может зайти — по твоему направлению', other)}
+        ${sec('Новости партнёра', pn)}${sec('Ближайшее в твоих вузах', mySoon)}${sec('Новости твоих вузов', fresh)}${sec('Может зайти — по твоему направлению', other)}
         ${!mySoon.length && !fresh.length && !other.length ? '<div class="empty"><p class="lbl">На этой неделе тихо</p></div>' : ''}
         <p class="note mt16">Каждый пункт — со ссылкой на официальный источник.</p></div>`
     };
@@ -1667,7 +1838,7 @@ SCREENS.radar = {
         <p class="sec"><span class="h3">Как растёт твой балл</span></p>
         ${S.pro ? (h.length > 1 ? `<div class="card"><div class="ehist">${h.map((x) => `<span class="eb"><b>${esc(x.v)}</b><i style="height:${Math.round(x.v / maxH * 100)}%"></i><em>${esc(fmtDate(x.d))}</em></span>`).join('')}</div><p class="cap mt8">${h[h.length - 1].v - h[0].v >= 0 ? '+' : ''}${h[h.length - 1].v - h[0].v} с первого пробника</p></div>` : '<div class="card"><p class="bs">Напишешь следующий пробник — нарисуем, как растёшь.</p></div>')
           : `<div class="lockwrap"><div class="blur card" aria-hidden="true"><div class="ehist">${[78, 84, 83, 91, 97].map((v) => `<span class="eb"><b>${v}</b><i style="height:${v}%"></i><em> </em></span>`).join('')}</div></div><button class="lockover2" data-a="radarpro" data-v="hist">${ic('lock')} График пробников — в Pro</button></div>`}
-        ${S.pro ? '<p class="cap mt8">Напарник напишет в бот, как только опубликуют новые минимальные баллы.</p>' : ''}` : ''}
+        ` : ''}
         ${rules.length ? `<p class="sec"><span class="h3">Как дают гранты</span><span class="cap">листай →</span></p><div class="fcards scrollx">${rules.slice(0, 5).map(ruleCard).join('')}</div>${rules.length > 5 ? `<details class="more mt8"><summary class="textbtn">Ещё ${rules.length - 5} — квоты, сроки, равные баллы</summary><div class="stack mt8">${rules.slice(5).map((r, i) => `<div class="card"><p class="lbl">${esc(clean(r.title) || firstSent(r.text))}</p><div class="mt4">${ruleBody(r)}</div></div>`).join('')}</div></details>` : ''}` : ''}
         ${thrHTML(ent)}
         <p class="note mt16">Это оценка, а не гарантия: минимальный балл каждый год свой — он зависит от числа грантов и конкурса. Считаем по общему конкурсу без квот, данные — grantkz.com по спискам МНВО. Нашёл ошибку — пиши в бот.</p></div>`
@@ -1930,7 +2101,7 @@ SCREENS.game = {
         <div class="gamebox mt16"><canvas id="gc" width="736" height="440" aria-label="Игровое поле"></canvas><div class="gover" id="gover">${left ? `<p class="h2">На старт</p><p class="bs mt8">Попыток сегодня: ${left}</p><button class="mainbtn mt16" style="width:auto;padding:0 32px" data-a="gstart">Старт</button>` : runsOut()}</div></div>
         <div id="gboard">${gameBoard()}</div>
         <button class="mainbtn mt16" data-a="invite">${ic('send')} Позвать друга</button>
-        <p class="cap mt12">В понедельник счёт с нуля. Попытки не продаём: ещё одну даёт каждое дело — смена или шаг плана.</p></div>` };
+        <p class="cap mt12">В понедельник счёт с нуля. Попытки не продаём: ещё одну даёт каждое дело — смена, разминка ЕНТ или шаг плана.</p></div>` };
   },
   after() { GAME.init(); }
 };
@@ -2011,11 +2182,11 @@ const GAME = {
 /* Оплата — лаймовый экран */
 SCREENS.paywall = {
   render(p) {
-    const pick = p.focus === 'parent' && !p.touched ? 'parent' : S.payPick;
+    const pick = p.focus && !p.touched ? p.focus : S.payPick;
     const plans = [
-      ['sub', 'Подписка', '7 дней бесплатно, потом в месяц', 360],
-      ['pass', 'Пропуск «до ЕНТ»', '6 месяцев по цене 4 — одним платежом', 1440],
-      ['parent', 'Отчёт для родителей', 'Разовая покупка · PDF', 250]
+      ['sub', 'VibeU Pro', 'В месяц, отменить можно в любой момент', 450],
+      ['pass', 'Пропуск «до ЕНТ»', '6 месяцев по цене 4 · отчёт внутри', 1800],
+      ['report', 'Профессиональный отчёт', 'Один раз · кто ты, профессии, вузы, план', 500]
     ];
     const cur = plans.find((x) => x[0] === pick) || plans[0];
     const rows = [
@@ -2024,6 +2195,7 @@ SCREENS.paywall = {
       ['Дорожная карта, квесты, город, забег', '✓', '✓'],
       ['Новости и дайджест вузов', '✓', '✓'],
       ['Пробы профессий', '1 в день', 'все сразу'],
+      ['Разминка ЕНТ', '15 вопросов, 3 разбора', 'без лимита'],
       ['Разбор «почему тебе подходит»', 'начало', 'полностью'],
       ['Вузы в порядке под тебя', 'топ-3', 'все'],
       ['Шортлист вузов', '3', 'без лимита'],
@@ -2033,14 +2205,13 @@ SCREENS.paywall = {
       ['Калькулятор первого года', '—', '✓']
     ];
     return { surface: 'lime', close: true, key: 'paywall',
-      html: `<div class="pad {E}" style="padding-top:16px"><span class="badge ink">7 дней бесплатно</span>
+      html: `<div class="pad {E}" style="padding-top:16px"><span class="badge ink">VibeU Pro</span>
         <p class="h1 mt16">Бесплатно — узнаёшь, кто ты.</p><p class="h1">Pro — понимаешь, как туда дойти.</p>
         <div class="ptable mt24"><div class="pr head"><span></span><b>Free</b><b>Pro</b></div>${rows.map(([n, f, pr]) => `<div class="pr"><span>${n}</span><b>${f}</b><b class="pro">${pr}</b></div>`).join('')}</div>
-        <div class="stack mt24">${plans.map(([id, n, d, pr]) => `<button class="paycard ${pick === id ? 'on' : ''}" data-a="paypick" data-v="${id}"><span class="radio"></span><span class="grow"><span class="lbl" style="display:block">${n}</span><span class="cap" style="display:block;margin-top:2px;color:#111;opacity:.7">${d}</span></span><span class="pr"><b>${starIcon}${pr}</b></span></button>`).join('')}</div>
-        <p class="bs mt16" style="text-align:center">Сначала 7 дней бесплатно. Не зайдёт — отменишь в два тапа.</p>
-        <p class="bs mt4" style="text-align:center"><button class="textbtn" data-a="gift">У меня подарочный код</button></p>
+        <div class="stack mt24">${plans.map(([id, n, d, pr]) => `<button class="paycard ${pick === id ? 'on' : ''}" data-a="paypick" data-v="${id}"><span class="radio"></span><span class="grow"><span class="lbl" style="display:block">${n}</span><span class="cap" style="display:block;margin-top:2px;color:#111;opacity:.7">${d}</span></span><span class="pr"><b>${starIcon}${num(pr)}</b></span></button>`).join('')}</div>
+        <p class="bs mt16" style="text-align:center"><button class="textbtn" data-a="gift">У меня подарочный код</button></p>
         <p class="cap mt8" style="text-align:center;color:#111">Оплата — Telegram Stars. Подписку можно отменить в любой момент.<br><button class="textbtn" style="font-size:13px" data-a="botcmd" data-v="/terms">Условия</button> · <button class="textbtn" style="font-size:13px" data-a="botcmd" data-v="/paysupport">Поддержка</button></p></div>`,
-      main: { text: cur[0] === 'sub' ? 'Попробовать 7 дней бесплатно' : `Купить за ${cur[3]} Stars`, a: 'pay', v: cur[0] }
+      main: { text: `${cur[0] === 'sub' ? 'Оформить' : 'Купить'} за ${num(cur[3])} Stars`, a: 'pay', v: cur[0] }
     };
   }
 };
@@ -2072,14 +2243,14 @@ function render() {
       <span class="tg-t"><b>VibeU</b><span>мини-приложение</span></span><button class="tg-b" aria-label="Меню" data-a="toast" data-v="Меню Telegram: настройки, поделиться, обновить">${ic('dots')}</button></header>`;
     let foot = '';
     if (scr.tabs) {
-      foot = `<nav class="tabbar">${[['home', 'Главная', 'home'], ['profs', 'Профессии', 'bag'], ['unis', 'Университеты', 'uni'], ['path', 'Мой путь', 'path']].map(([id, n, i]) => `<button class="tab ${scr.tabs === id ? 'on' : ''}" data-a="tab" data-v="${id}"><i>${ic(i)}</i>${n}</button>`).join('')}</nav>`;
+      foot = `<nav class="tabbar">${[['home', 'Главная', 'home'], ['profs', 'Профессии', 'bag'], ['unis', 'Вузы', 'uni'], ['adm', 'Поступление', 'doc'], ['path', 'Мой путь', 'path']].map(([id, n, i]) => `<button class="tab ${scr.tabs === id ? 'on' : ''}" data-a="tab" data-v="${id}"><i>${ic(i)}</i>${n}</button>`).join('')}</nav>`;
     } else if (scr.foot) foot = `<div class="foot">${scr.foot}</div>`;
     else if (scr.main) foot = `<div class="foot"><button class="mainbtn" data-a="${scr.main.a}" data-v="${scr.main.v || ''}" ${scr.main.disabled ? 'disabled' : ''}>${esc(scr.main.text)}</button>${scr.sub ? `<button class="subbtn" data-a="${scr.sub.a}">${esc(scr.sub.text)}</button>` : ''}</div>`;
     APP.innerHTML = head + (scr.layout ? html : `<div class="scroll${anim && navDir ? ' in-' + navDir : ''}">${html}</div>`) + foot;
     const sc = APP.querySelector('.scroll'); if (sc) sc.scrollTop = anim ? 0 : st;
   }
   navDir = '';
-  if (scr.city) { cityUI(); const sp = APP.querySelector('.cspace'); if (sp) C((W) => W.touch(sp, tapPin)); }
+  if (scr.city) { cityUI(); const sp = APP.querySelector('.cspace'); if (sp) C((W) => W.touch(sp, tapPin)); const cs = APP.querySelector('.cscroll'); PINS.style.opacity = ''; if (cs) cs.addEventListener('scroll', () => { PINS.style.opacity = cs.scrollTop > 60 ? 0 : ''; }, { passive: true }); }
   if (r.name === 'app' && scr.city) homeScene(anim);
   if (def.after) def.after(anim);
   const chat = document.getElementById('chat'); if (chat) chat.scrollTop = chat.scrollHeight;
@@ -2225,6 +2396,24 @@ friends() { go('friends'); },
   compat(v) { go('compat', { id: v }); },
   week() { go('week'); },
   digest() { go('digest'); dailyNews(); },
+  unitabfav() { S.uniTab = 'fav'; home('unis'); },
+  newsall() { S.uniTab = 'feed'; S.feedF = 'events'; home('unis'); },
+  shop() { track('shop_open', { from: S.route.name === 'app' ? S.route.p.tab : S.route.name }); go('shop'); },
+  report() { track('report_open', { own: hasReport() }); go('report'); },
+  trainer() { track('ent_open', {}); go('ent'); },
+  entstart() { entStart(); },
+  entans(v) { entAnswer(+v); },
+  entnext() { entNext(); },
+  entopen() { if (S.coins < EXTRA_COST) { toast(`Не хватает ${EXTRA_COST - S.coins} вайбов`, 'coin'); return; } S.coins -= EXTRA_COST; entDay(1).open = 1; haptic('ok'); save(); render(); toast('Все разборы открыты', 'check'); },
+  entmore() { if (S.coins < EXTRA_COST) { toast(`Не хватает ${EXTRA_COST - S.coins} вайбов`, 'coin'); return; } S.coins -= EXTRA_COST; const d = entDay(1); d.extra = (d.extra || 0) + 1; save(); if (S.route.name === 'ent') entStart(); else { render(); toast('Вторая разминка открыта', 'check'); } },
+  shopshift() { if (S.pro) { toast('В Pro смены без лимита', 'check'); return; } if (S.coins < EXTRA_COST) { toast(`Не хватает ${EXTRA_COST - S.coins} вайбов`, 'coin'); return; } S.coins -= EXTRA_COST; S.extra[today()] = (S.extra[today()] || 0) + 1; haptic('ok'); save(); render(); toast('Ещё одна смена на сегодня открыта', 'check'); },
+  redeem(v) {
+    const z = byId(PRIZES, v); if (!z || S.prizes[v]) return;
+    if (S.coins < z.price) { toast(`Не хватает ${z.price - S.coins} вайбов`, 'coin'); return; }
+    S.coins -= z.price; S.prizes[v] = code4(); haptic('ok'); save(); render(); confetti(); toast('Код — в карточке приза', 'gift');
+  },
+  demoall(v) { S.demoAll = v === '1'; S.pro = S.demoAll; S.proPlan = S.demoAll ? 'pass' : null; S.report = S.demoAll; save(); render(); toast(S.demoAll ? 'Открыто всё' : 'Замки как у школьника без Pro', S.demoAll ? 'check' : 'lock'); },
+  democoins() { S.coins += 200; save(); render(); toast('+200 вайбов', 'coin'); },
   game() { go('game'); },
   gstart() { GAME.start(); },
   pod() { const p = probeOfDay(); if (p) A.probe(p.id); },
@@ -2248,7 +2437,7 @@ friends() { go('friends'); },
   addplan(v) { const n = NEWS.find((x) => x.id === v); if (!n) return; S.custom.push({ id: 'n-' + n.id, title: n.title, desc: (byId(UNIS, n.uni) || {}).short || '', when: fmtDate(n.eventDate), xp: 20 }); save(); closeSheet(); toast('Добавлено в «Мой путь» — напомним в боте', 'cal'); },
   sheetuni(v) { closeSheet(); go('uni', { id: v }); },
   quest(v) { S.qrun = null; go('quest', { id: v }); },
-  qstart(v) { S.quests[v] = Object.assign({}, S.quests[v], { started: today() }); haptic('tap'); save(); render(); toast('Квест взят — напомним в боте', 'flag'); },
+  qstart(v) { S.quests[v] = Object.assign({}, S.quests[v], { started: today() }); haptic('tap'); save(); render(); toast('Квест взят', 'flag'); },
   qcheck() { Object.assign(S.qrun, { step: 'check', ans: [], result: null, qs: null }); save(); render(); },
   qretry() { Object.assign(S.qrun, { ans: [], result: null, qs: null }); save(); render(); },
   qans(v) {
@@ -2372,21 +2561,21 @@ friends() { go('friends'); },
   sheetprof(v) { closeSheet(); A.prof(v); },
   'redo-vibe'() { if (!DEMO && S.vibeAt && Date.now() - new Date(S.vibeAt) < 30 * 864e5) { toast('Архетип можно пересобрать раз в месяц', 'lock'); return; } if (vibeDone(S.vibe)) S.snap.vibe = S.vibe.a.slice(); S.vibeAt = today(); S.vibe = { i: 0, a: [], ord: [] }; S.ob = { step: 'vibe', i: 0, redo: true }; save(); go('start'); },
   'redo-cards'() { if (cardsFull(S.cards)) S.snap.cards = Object.assign({}, S.cards); S.cards = {}; S.ob = { step: 'cards', i: 0, redo: true }; save(); go('start'); },
-  paywall(v) { track('paywall_open', { from: S.route.name === 'app' ? S.route.p.tab : S.route.name, what: v || null }); go('paywall', v === 'parent' ? { focus: 'parent' } : {}); },
+  paywall(v) { track('paywall_open', { from: S.route.name === 'app' ? S.route.p.tab : S.route.name, what: v || null }); go('paywall', ['sub', 'pass', 'report'].includes(v) ? { focus: v } : {}); },
   lockpro() { S.hold = S.probeRun; S.probeRun = null; save(); closeSheet(); A.paywall('probe'); },
   paypick(v) { S.payPick = v; haptic('sel'); S.route.p = Object.assign({}, S.route.p, { touched: true }); save(); render(); },
   pay(v) {
     track('pay_tap', { plan: v, from: (S.back[S.back.length - 1] || {}).name || null });
-    const n = { sub: ['VibeU Pro · подписка', 'Первые 7 дней бесплатно, потом 360 Stars в месяц', '0'], pass: ['Пропуск «до ЕНТ»', '1 440 Stars · 6 месяцев', '1440'], parent: ['Отчёт для родителей', '250 Stars · разово', '250'] }[v];
+    const n = { sub: ['VibeU Pro · подписка', '450 Stars каждые 30 дней', '450'], pass: ['Пропуск «до ЕНТ»', '6 месяцев Pro и профессиональный отчёт', '1 800'], report: ['Профессиональный отчёт', 'Один раз', '500'] }[v];
     sheet(`<div class="row"><img src="icon.svg" alt="" width="48" height="48" style="border-radius:14px"><div class="grow"><p class="lbl">${n[0]}</p><p class="cap mt4" style="color:#9A9A94">${n[1]}</p></div></div>
       <div class="card mt16" style="background:#262626"><div class="row"><span class="bs grow" style="color:#9A9A94">К оплате сейчас</span><span class="h3" style="display:flex;align-items:center;gap:6px;color:#D4FF00">${n[2]} <span style="width:20px;height:20px;display:inline-flex">${starIcon}</span></span></div></div>
       <p class="cap mt12" style="color:#9A9A94">Прототип: это имитация окна оплаты Telegram Stars. Ничего не списывается.</p>
-      <button class="mainbtn mt16" data-a="paid" data-v="${v}">${v === 'sub' ? 'Начать пробный период' : 'Подтвердить и оплатить'}</button><button class="subbtn" style="background:#262626;color:#fff" data-a="closesheet">Отмена</button>`, 'starsheet');
+      <button class="mainbtn mt16" data-a="paid" data-v="${v}">Подтвердить и оплатить</button><button class="subbtn" style="background:#262626;color:#fff" data-a="closesheet">Отмена</button>`, 'starsheet');
   },
   paid(v) {
-    track('paid', { plan: v, from: (S.back[S.back.length - 1] || {}).name || null }); closeSheet(); if (v !== 'parent') { S.pro = true; S.proPlan = v; }
-    haptic('ok'); save(); home(v === 'parent' ? 'path' : 'home');
-    setTimeout(() => { confetti(); toast(v === 'parent' ? 'Отчёт для родителей готов — пришлём PDF в бот' : 'Pro открыт: все пробы, разборы и вузы', 'star'); }, 150);
+    track('paid', { plan: v, from: (S.back[S.back.length - 1] || {}).name || null }); closeSheet(); if (v !== 'report') { S.pro = true; S.proPlan = v; } if (v !== 'sub') S.report = true;
+    haptic('ok'); save(); if (v === 'report') { home('path'); go('report'); } else home('home');
+    setTimeout(() => { confetti(); toast(v === 'report' ? 'Отчёт открыт' : v === 'pass' ? 'Pro и отчёт открыты' : 'Pro открыт: все пробы, разборы и вузы', 'star'); }, 150);
   },
   gift() {
     sheet(`<p class="h2">Подарочный код</p><p class="bs mt8" style="color:var(--text-2)">Родитель покупает доступ у себя в боте и присылает тебе код.</p>
@@ -2408,7 +2597,7 @@ friends() { go('friends'); },
     else { if (!S.onboarded) demoProfile(); if (v === 'app') home('home'); else { home('home'); go(v); } }
   },
   reset() { sheet(`<p class="h2">Сбросить прогресс?</p><p class="bs mt8" style="color:var(--text-2)">Тесты, профиль, вайбы и город начнутся с нуля.</p><button class="mainbtn mt24" data-a="resetok">Сбросить</button><button class="subbtn" data-a="closesheet">Отмена</button>`); },
-  resetok() { closeSheet(); const th = S.theme; runId++; C((W) => { [...W.city.keys()].forEach((k) => W.demolish(k)); W.mood(null); W.heroOff(); W.runnerOn(null); W.clearBeams(); W.beacon(null); }); homeScene.look = null; S = fresh(); S.theme = th; S.route = rootRoute(); Object.keys(shown).forEach((k) => delete shown[k]); save(); lastKey = ''; render(); }
+  resetok() { closeSheet(); const th = S.theme; runId++; C((W) => { [...W.city.keys()].forEach((k) => W.demolish(k)); W.mood(null); W.heroOff(); W.runnerOn(null); W.clearBeams(); W.beacon(null); }); homeScene.look = null; S = fresh(); S.theme = th; if (DEMO) { S.demoAll = true; S.pro = true; S.proPlan = 'pass'; S.report = true; } S.route = rootRoute(); Object.keys(shown).forEach((k) => delete shown[k]); save(); lastKey = ''; render(); }
 };
 
 /* быстрый демо-профиль, чтобы сразу смотреть вкладки */
