@@ -18,7 +18,7 @@ let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 214748364
 /* ---------- рендер и студия ---------- */
 const canvas = document.getElementById('gl'), host = canvas.parentElement;
 let VW = host.clientWidth || 400, VH = host.clientHeight || 800;
-export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+export const renderer = (() => { try { return new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); } catch (e) { window.dispatchEvent(new Event('city-fail')); throw e; } })();
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.18;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, 1, 260);

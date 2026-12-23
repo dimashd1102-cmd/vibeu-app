@@ -180,7 +180,7 @@ function order(o, icons, acc, extra) {
 /* мини-игра «найди»: лупа ходит по предмету */
 const spot = (o, acc, thing) => me(-28, 38, 160, Object.assign({}, o, { acc, emo: o.res ? o.emo : 'think', pose: 'think' })) + thing + (o.res ? '' : at(244, 84, 1.25, mag(), 'srch'));
 
-/* ---------- 50 сцен смен ---------- */
+/* ---------- сцены первых 10 смен ---------- */
 const who = (o, emo, pose, acc) => Object.assign({}, o, { emo: o.res ? o.emo : emo, pose: o.res === 'ok' ? 'cheer' : o.res === 'bad' ? 'shrug' : pose, acc });
 const SHIFT = {
   marketer: { bg: ['lime', 'paper', 'paper', 'lime', 'paper'], s: [
@@ -254,6 +254,60 @@ const SHIFT = {
     (o) => at(206, 76, 1.05, P.drop20()) + l('M206 122v22M182 146h48', 5) + man(o, 1, 318, 108, 76, 'meh') + say(310, 40, 'Кто?', { z: 17, tail: 'r' }) + me(-18, 34, 166, who(o, 'base', 'point', 'badge'))
   ] }
 };
+
+/* ---------- ещё 14 смен (24.12): те же кубики — герой в форме, предметы, собеседник ----------
+   ch — разговор или решение: a и b — предметы, x.man — кто рядом, x.say — реплика; sp — «найди»: строки на листе, x.k — предмет в углу */
+const ch = (acc, a, b, x) => (o) => { x = x || {}; const m = x.man != null;
+  return (m ? man(o, x.man, 302, 104, 80, x.me || 'base', x.mc) + (a ? ic(a, 206, 104, 0.95, 'bob') : '') : ic(a, 232, 102, 1.35, x.ac || 'bob') + (b ? ic(b, 318, 60, 0.72, 'flo', 0.4) : ''))
+    + me(-10, 34, 166, who(o, x.emo || 'think', x.pose || 'think', acc)) + (x.tag ? tag(m ? 206 : 232, 162, x.tag) : '') + (x.say ? say(m ? 236 : 222, 28, x.say, { z: 15, tail: m ? 'r' : '' }) : ''); };
+const sp = (acc, k, head, w) => (o) => spot(o, acc, r(156, 20, 190, 134, 10, W, 5) + p('M156 30a10 10 0 0 1 10-10h170a10 10 0 0 1 10 10v18h-190z', K, 0) + t(170, 40, head, 14, Y, 'start') + lines(170, 64, w || [108, 140, 92, 126, 74], 17, K, 7) + at(326, 144, 0.62, P[k]()));
+const or = (acc, icons, x) => (o) => order(o, icons, acc, x ? x(o) : '');
+const sl = (acc, icons) => (o) => split(o, icons, acc);
+const two = (a, b) => () => ic(a, 206, 58, 0.95, 'bob') + ic(b, 296, 58, 0.85, 'flo', 0.3);
+Object.assign(SHIFT, {
+  cybersecurity: { bg: ['night', 'paper', 'lime', 'paper', 'night'], s: [
+    ch('headset', 'phish', 'lock', { emo: 'panic', pose: 'point', ac: 'jit' }), sp('headset', 'phish', 'Входящие'), or('headset', ['lock', 'db', 'bug', 'key'], two('screen', 'shield')),
+    ch('headset', 'sheet', 'clock', { tag: '300 пациентов' }), ch('headset', 'shield', '', { man: 1, me: 'think', say: 'А если снова?' })] },
+  pediatrician: { bg: ['lime', 'paper', 'paper', 'lime', 'paper'], s: [
+    ch('steth', 'chairs', '', { man: 2, me: 'panic', mc: 'shkh', say: 'Уже час ждём!' }), or('steth', ['hands', 'steth', 'thermo', 'chat'], (o) => hd(o, 5, 212, 58, 66, 'panic', 'shkh') + ic('ball', 296, 62, 0.8, 'bob')), sp('steth', 'heart', 'Вес по месяцам'),
+    ch('steth', 'syringe', '', { man: 3, me: 'meh', say: 'В чате пишут…' }), sl('steth', ['bed', 'truck', 'sheet', 'phone'])] },
+  pharmacist: { bg: ['paper', 'lime', 'paper', 'paper', 'night'], s: [
+    sp('coat', 'pill', 'Рецепт'), ch('coat', 'pill', '', { man: 4, me: 'meh', say: 'Ну продайте!' }), sl('coat', ['chat', 'truck', 'cal', 'shelf']),
+    ch('coat', 'shelf', '', { man: 2, me: 'think', say: 'А что дешевле?' }), ch('coat', 'thermo', 'phone', { emo: 'wow', tag: '+11 °C', ac: 'jit' })] },
+  petroleum_engineer: { bg: ['night', 'paper', 'night', 'paper', 'lime'], s: [
+    ch('helmet+vest', 'pump', 'clock', { tag: 'вдвое медленнее' }), sl('helmet+vest', ['line', 'calc', 'pump', 'chat']), sp('helmet+vest', 'oil', 'Приборы · 04:00'),
+    or('helmet+vest', ['mega', 'pump', 'lock', 'sheet'], two('oil', 'clock')), ch('helmet+vest', 'phone', '', { man: 2, me: 'meh', say: 'Когда продолжим?' })] },
+  robotics_engineer: { bg: ['paper', 'lime', 'night', 'paper', 'lime'], s: [
+    or('goggles', ['mega', 'lock', 'robot', 'check'], two('robot', 'key')), ch('goggles', 'robot', 'gears', { emo: 'think', ac: 'jit' }), sp('goggles', 'chip', 'box · gripper', [92, 86, 92, 84, 124]),
+    ch('goggles', 'truck', 'clock', { tag: '2 часа', emo: 'wow' }), ch('goggles', 'gears', '', { man: 0, me: 'wink', say: 'Чтоб не повторялось' })] },
+  advocate: { bg: ['paper', 'night', 'paper', 'paper', 'lime'], s: [
+    ch('tie', 'brief', '', { man: 3, me: 'meh', say: 'Сразу допрос!' }), ch('tie', 'chat', '', { man: 0, me: 'panic', mc: 'shkh', say: 'Я не брал…' }), sp('tie', 'clock', 'Материалы дела'),
+    or('tie', ['camera', 'chat', 'doc', 'court'], two('camera', 'clock')), ch('tie', 'phone', '', { man: 5, me: 'think', say: 'Расскажи в сети!' })] },
+  notary: { bg: ['paper', 'lime', 'paper', 'paper', 'lime'], s: [
+    sp('tie', 'stamp', 'Договор'), ch('tie', 'key', '', { man: 2, me: 'meh', say: 'Она не против!' }), ch('tie', 'doc', '', { man: 5, me: 'think', say: 'Да-да…', emo: 'meh' }),
+    or('tie', ['check', 'doc', 'chat', 'pencil'], two('stamp', 'key')), ch('tie', 'cal', 'clock', { tag: '14 человек', emo: 'wow' })] },
+  financial_analyst: { bg: ['paper', 'lime', 'paper', 'paper', 'lime'], s: [
+    ch('tie', 'doc', 'gears', { tag: 'окупится быстро?' }), ch('tie', 'line', '', { man: 0, me: 'joy', say: 'Продажи +9 млн ₸!' }), sp('tie', 'calc', 'Расчёт'),
+    sl('tie', ['coins', 'bag', 'truck', 'hands']), ch('tie', 'coins', '', { man: 3, me: 'think', say: 'Покупаем?' })] },
+  videographer: { bg: ['paper', 'lime', 'paper', 'paper', 'lime'], s: [
+    or('cam', ['doc', 'camera', 'play', 'clapper'], two('camera', 'sun')), ch('cam', 'camera', '', { man: 1, me: 'wink', emo: 'panic', pose: 'point', say: 'Щёлк!' }), sl('cam', ['clapper', 'timeline', 'mic', 'palette']),
+    ch('cam', 'timeline', 'mic', { tag: 'чей это трек?' }), ch('cam', 'play', '', { man: 2, me: 'wow', say: 'Где тётя?' })] },
+  game_designer: { bg: ['night', 'lime', 'paper', 'paper', 'night'], s: [
+    sp('headset', 'gamepad', 'Начали → прошли'), ch('headset', 'boss', 'gamepad', { tag: 'Айдахар', emo: 'wow' }), sl('headset', ['boss', 'gears', 'bulb', 'gamepad']),
+    ch('headset', 'coins', '', { man: 3, me: 'wink', say: 'Продадим меч?' }), ch('headset', 'gamepad', '', { man: 5, me: 'think', say: 'Куда нажимать?' })] },
+  psychologist: { bg: ['lime', 'paper', 'paper', 'lime', 'paper'], s: [
+    ch('none', 'chairs', '', { man: 3, me: 'panic', say: 'Паникуют!' }), or('none', ['check', 'lock', 'heart', 'puzzle'], two('chairs', 'cup')), ch('none', 'door', '', { man: 2, me: 'think', say: 'Что рассказала?' }),
+    ch('none', 'brain', '', { man: 0, me: 'meh', say: 'Плохо сплю…', emo: 'base' }), sl('none', ['chat', 'chairs', 'hands', 'cup'])] },
+  methodist: { bg: ['paper', 'lime', 'paper', 'paper', 'lime'], s: [
+    ch('headset', 'cards', '', { man: 3, me: 'joy', say: 'Здесь всё важное!', tag: '80 слайдов' }), ch('headset', 'phone', 'mic', { tag: 'впервые онлайн' }), or('headset', ['target', 'puzzle', 'pencil', 'hands'], two('phone', 'play')),
+    sp('headset', 'cards', 'Задания урока'), ch('headset', 'phone', '', { man: 4, me: 'joy', say: 'Диктую код…', emo: 'panic' })] },
+  biotechnologist: { bg: ['lime', 'paper', 'paper', 'lime', 'paper'], s: [
+    or('coat+goggles', ['check', 'flask', 'dna', 'thermo'], two('flask', 'micro')), ch('coat+goggles', 'flask', 'bug', { emo: 'wow', ac: 'jit', tag: 'контроль скис' }), sp('coat+goggles', 'flask', 'pH по часам'),
+    ch('coat+goggles', 'micro', 'dna', { tag: '2 из 3' }), sl('coat+goggles', ['shield', 'flask', 'truck', 'doc'])] },
+  geologist: { bg: ['paper', 'lime', 'paper', 'night', 'paper'], s: [
+    ch('bucket+vest', 'mount', 'map', { pose: 'point' }), sl('bucket+vest', ['pick', 'map', 'target', 'mount']), or('bucket+vest', ['core', 'camera', 'pick', 'flask'], two('core', 'sun')),
+    ch('bucket+vest', 'core', 'clock', { tag: '200 метров', emo: 'meh' }), sp('bucket+vest', 'core', 'Медь, % на метр')] }
+});
 const EMO_R = { ok: 'joy', bad: 'panic', mid: 'base' };
 function shift(id, i, o) {
   const s = SHIFT[id]; if (!s || !s.s[i]) return '';

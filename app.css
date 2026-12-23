@@ -242,6 +242,7 @@ a{color:inherit}
 .dir .num{margin-top:2px}
 .dir.first{background:var(--vu-lime);color:#111;--text-2:#111}
 .dir.first .num{background:#111;color:var(--vu-lime)}
+.dir.first .mt{background:#111;color:#fff}
 
 /* вузы */
 .uni{background:var(--surface);border-radius:var(--r-l);overflow:hidden;width:100%;text-align:left;display:block}
@@ -382,7 +383,7 @@ a{color:inherit}
 .floor .fi svg{width:16px;height:16px}
 .floor.next{background:transparent;color:var(--text);border:2px dashed var(--border);animation:none}
 .floor.next .fl small{opacity:.8;color:var(--text-2)}
-.minibtn{flex:none;height:36px;padding:0 14px;border-radius:var(--pill);background:var(--surface-2);font:600 14px/20px var(--vu-font);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.minibtn{position:relative;flex:none;height:36px;padding:0 14px;border-radius:var(--pill);background:var(--surface-2);font:600 14px/20px var(--vu-font);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .minibtn.go{background:var(--vu-lime);color:#111}
 .tower .crane{width:56px;height:30px;border-top:4px solid var(--text);border-right:4px solid var(--text);margin:0 0 4px 50%;position:relative}
 .tower .crane::after{content:"";position:absolute;left:4px;top:0;width:2px;height:16px;background:var(--text)}
@@ -610,7 +611,8 @@ a{color:inherit}
 .opt.dim{opacity:.4}
 .mainbtn.dark{background:#111;color:#fff}
 .mainbtn svg{width:18px;height:18px}
-.textbtn.sm{padding:0;min-height:0;font-size:14px}
+.textbtn.sm{padding:0;min-height:0;font-size:14px;position:relative}.textbtn.sm::before,.sec .textbtn::before,.minibtn::before{content:"";position:absolute;inset:-13px -10px}
+.minibtn::before{inset:-5px -4px}.sec .textbtn{position:relative}
 .clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .scrollx{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
 .scrollx::-webkit-scrollbar{display:none}
@@ -913,7 +915,14 @@ details.more summary::-webkit-details-marker{display:none}
 .rbar i{position:absolute;left:0;top:0;bottom:0;border-radius:var(--pill);background:var(--text);animation:barin 700ms var(--ease) both;transform-origin:0 50%}
 .rrow.ok .rbar i{background:var(--vu-lime)}
 [data-theme="dark"] .rrow.mid .rbar i,[data-theme="dark"] .rrow.far .rbar i{background:#9A9A94}
-.rbar em{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--text)}
+.rbar em{position:absolute;top:-4px;bottom:-4px;min-width:3px;margin-left:-1.5px;border-radius:3px;background:var(--text);opacity:.55}
+/* «насколько это точно»: как часто балла хватало через год */
+.eo{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border)}
+.eo .lbl,.eo .cap{display:block}
+.eo b{flex:0 0 74px;text-align:right;font-size:14px;line-height:18px}
+.eob{flex:0 0 72px;height:8px;border-radius:var(--pill);background:var(--surface-2);overflow:hidden}
+.eob i{display:block;height:100%;border-radius:var(--pill);background:var(--text-2)}
+.eob i.ok{background:var(--vu-lime)}
 .rmeta{display:flex;justify-content:space-between;gap:8px;font:400 12px/16px var(--vu-font);color:var(--text-2)}
 .rmeta b{color:var(--text);font-weight:700}
 
@@ -1043,7 +1052,7 @@ details.more summary::-webkit-details-marker{display:none}
 .c-stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}.c-stat div{padding:12px;border-radius:16px;background:#222429;font:400 13.5px/17px var(--vu-font);color:var(--t2)}.c-stat b{display:block;font:700 26px/29px var(--vu-font);color:#fff}
 /* подписи над зданиями */
 .cpin{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:99px;background:#fff;color:#111;font:650 13px/17px var(--vu-font);white-space:nowrap;will-change:transform}
-button.cpin{pointer-events:auto}button.cpin::before{content:"";position:absolute;inset:-8px -4px}
+button.cpin{pointer-events:auto}button.cpin::before{content:"";position:absolute;inset:-9px -6px}
 .cpin.lime,.cpin.part{background:var(--vu-lime)}
 .cpin svg{width:15px;height:15px}.cpin.part svg{animation:flame 1.3s ease-in-out infinite;transform-origin:50% 90%}
 .cpin i{position:absolute;left:50%;bottom:-5px;width:11px;height:11px;margin-left:-6px;background:inherit;transform:rotate(45deg);border-radius:2px}
@@ -1104,7 +1113,7 @@ button.cpin{pointer-events:auto}button.cpin::before{content:"";position:absolute
 .blk.first{margin-top:2px}
 .blk h2{margin:0;font:800 27px/31px var(--vu-font);letter-spacing:-.03em}
 .blk p{grid-column:1/-1;margin:0;font:400 15px/20px var(--vu-font);color:var(--text-2)}
-.blk .textbtn{padding:0;min-height:0;position:relative}.blk .textbtn::before{content:"";position:absolute;inset:-14px -10px}
+.blk .textbtn{padding:0;min-height:0;position:relative}.blk .textbtn::before{content:"";position:absolute;inset:-14px -12px}
 .dots3{display:flex;gap:5px;align-self:center}.dots3 i{width:11px;height:11px;border-radius:50%;background:var(--surface-2);box-shadow:inset 0 0 0 1.5px var(--border)}.dots3 i.on{background:var(--vu-lime);box-shadow:inset 0 0 0 1.5px rgba(17,17,17,.16)}
 .hnow{position:relative;display:block;width:100%;min-height:178px;padding:18px;text-align:left;overflow:hidden;border-radius:28px}
 .hnow-t{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:64%;min-height:142px}
@@ -1315,3 +1324,25 @@ button.cpin{pointer-events:auto}button.cpin::before{content:"";position:absolute
 .scn .spk{animation:s-spk 1500ms var(--ease) var(--d,0s) both}
 @keyframes s-spk{0%{transform:scale(0) rotate(-40deg);opacity:1}35%{transform:scale(1.25);opacity:1}70%{transform:scale(1);opacity:1}100%{transform:scale(.4) rotate(30deg);opacity:0}}
 @media (prefers-reduced-motion:reduce){.scn .spk{opacity:0}}
+/* 24.12: 3D не поднялся — картинка города с тем же вайбом (img/city), «Осмотреть» прячем */
+.no3d #gl,.no3d #pins,.no3d .cityopen{display:none}
+.no3d .device.cityon{background:var(--citypic) 50% 0/auto 62% no-repeat,#0a0a0b}
+.no3d .device.cityon:has(.csheet){background-size:auto 58%}
+/* узкий телефон (320 px): подписи вкладок в одну строку */
+@media (max-width:350px){.seg button{font-size:13px;letter-spacing:-.01em;padding:0 2px;white-space:nowrap}.pad{padding-left:14px;padding-right:14px}}
+.sheet:focus{outline:none}
+/* 24.12: трекер поступления */
+.trk{display:block;width:100%;text-align:left}.trk .chev{opacity:.4}.trk .bar{display:block}.trk-n{display:block;margin-top:10px}
+.dlist{padding-top:6px;padding-bottom:6px}
+.drow{display:flex;align-items:center;gap:8px;min-height:60px;border-bottom:1px solid var(--border)}.drow:last-child{border-bottom:0}
+.drow .chk{margin:0 0 0 -10px}.drow.on .chk i{background:var(--vu-lime);border-color:var(--vu-lime);color:#111;opacity:1}.drow.on .chk svg{opacity:1}
+.drow .dr-t{text-align:left;padding:10px 0}.drow .dr-t .lbl,.drow .dr-t .cap{display:block}.drow .dr-t .cap{margin-top:2px}.drow.on .dr-t .lbl{color:var(--text-2)}
+.drow .chev{opacity:.4;flex:none}
+ol.steps{margin:0;padding:0;list-style:none;counter-reset:st}ol.steps li{position:relative;padding-left:32px;font:400 15px/21px var(--vu-font);counter-increment:st}ol.steps li+li{margin-top:12px}
+ol.steps li::before{content:counter(st);position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;background:var(--surface-2);font:700 12px/22px var(--vu-font);text-align:center}
+.ast{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:var(--pill);font:600 13px/16px var(--vu-font);background:var(--surface-2)}.ast.official{background:var(--vu-lime);color:#111}
+.calm{font-weight:600}
+.opt.alt{background:var(--surface-2);min-height:52px;font-size:16px}
+/* «Куда сюда шли с грантом» */
+.grg details .eo:first-of-type{border-top:1px solid var(--border)}
+.grg details summary{margin-top:4px}
