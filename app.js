@@ -15,6 +15,7 @@ const BOT_URL = 'https://t.me/vibeu_bot';
 /* Перед запуском школьникам оба флага — false.
    DEMO — блок «Режим проверки» на главной. PARTNER_DEMO — вуз-партнёр «пример»: корпус с огоньком и плашка (решение основателя 23.12: в демо показываем, у школьников — после договора). */
 const DEMO = true, PARTNER_DEMO = true;
+const money = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
 const EXTRA_COST = 80; /* вторая смена за день, вайбов */
 const TG_NAME = (() => { try { return IN_TG && TG.initDataUnsafe && TG.initDataUnsafe.user ? String(TG.initDataUnsafe.user.first_name || '').slice(0, 20) : ''; } catch (e) { return ''; } })();
 /* слой эффектов: тосты, конфетти, вайбы, экран уровня — живёт вне перерисовки экрана */
@@ -128,7 +129,7 @@ const ic = (n, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 const starSvg = (w = 3) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" aria-hidden="true">${P.star}</svg>`;
 const starIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.8l2.7 5.9 6.4.7-4.8 4.3 1.3 6.3L12 16.8 6.4 20l1.3-6.3L2.9 9.4l6.4-.7z"/></svg>';
 const coinSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#D4FF00" stroke="#111" stroke-width="1.5"/><g stroke="#111" stroke-width="2.4" stroke-linecap="round"><path d="M12 6.5v11M7.2 9.2l9.6 5.6M7.2 14.8l9.6-5.6"/></g></svg>';
-const coin = (n) => `<span class="coinv"><span class="coin">${coinSvg}</span>${n}</span>`;
+const coin = (n) => `<span class="coinv"><span class="coin">${coinSvg}</span>${typeof n === 'number' ? money(n) : n}</span>`;
 
 /* ---------------- аватар (слои: bg, body, outfit, head, hair, item, level) ----------------
    Образ = архетип (причёска, лицо, одежда) + сфера (предмет) + уровень (узор, звезда, рамка).
@@ -520,10 +521,12 @@ const weekBest = () => S.weekBest && S.weekBest.w === weekKey() ? S.weekBest.v :
 function untilMidnight() { const n = new Date(); const m = new Date(n); m.setHours(24, 0, 0, 0); const s = Math.floor((m - n) / 1000); return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map((x) => String(x).padStart(2, '0')).join(':'); }
 
 /* квесты дня */
+const newShifts = () => PROBES.filter((p) => !S.probes[p.id]).length;
 function dailyQuests() {
   const d = S.daily[today()] || {};
   return [
-    { id: 'probe', n: 'Пройди пробу дня', r: '+30 опыта', done: (S.probeDay[today()] || 0) > 0, a: 'pod' },
+    /* новые смены кончились — третьим делом становится разминка, иначе бонус дня не закрыть */
+    newShifts() || (S.probeDay[today()] || 0) > 0 ? { id: 'probe', n: 'Пройди пробу дня', r: '+30 опыта', done: (S.probeDay[today()] || 0) > 0, a: 'pod' } : { id: 'ent', n: 'Сделай разминку ЕНТ', r: '+15 вайбов', done: !!entDay().done, a: 'trainer' },
     { id: 'dil', n: 'Ответь на дилемму дня', r: '+5 вайбов', done: !!d.dil, a: 'dilemma' },
     { id: 'news', n: 'Загляни в новости своих вузов', r: '+5 вайбов', done: !!d.news, a: 'digest' }
   ];
@@ -630,13 +633,13 @@ function questList() {
   const evU = ev && byId(UNIS, ev.uni);
   const L = [];
   if (u) L.push({ id: 'campus-' + u.id, kind: 'vibeu', icon: 'uni', title: `Разведка кампуса: ${u.short || u.name}`, time: 'за неделю', desc: `Сходи в ${u.short || u.name}: на день открытых дверей или просто погуляй по кампусу. Не получается дойти — найди виртуальный тур или видео студентов.`, steps: ['Найди, где учатся по твоему направлению', 'Узнай про общежитие и стоимость', 'Посмотри, какие клубы есть у студентов'], check: { type: 'quiz', qs: () => uniQuiz(u), pass: 2 }, xp: 50, coins: 60 });
-  if (ev && evU) L.push({ id: 'event-' + ev.id, kind: 'vibeu', icon: 'cal', title: `Сходи: ${ev.title}`, time: 'до ' + fmtDate(ev.eventDate), desc: ev.text, steps: ['Запишись, если нужна регистрация', 'Сходи и задай один вопрос преподавателю или студенту', 'Вернись и сдай мини-тест про вуз'], check: { type: 'quiz', qs: () => uniQuiz(evU), pass: 2 }, xp: 60, coins: 150 });
+  if (ev && evU) L.push({ id: 'event-' + ev.id, kind: 'vibeu', icon: 'cal', title: `Сходи: ${ev.title}`, time: 'до ' + fmtDate(ev.eventDate), desc: ev.text, steps: ['Запишись, если нужна регистрация', 'Сходи и задай один вопрос преподавателю или студенту', 'Вернись и сдай мини-тест про вуз'], check: { type: 'quiz', qs: () => uniQuiz(evU), pass: 2 }, xp: 60, coins: 30 });
   L.push({ id: 'student', kind: 'vibeu', icon: 'people', title: 'Спроси студента', time: 'за неделю', desc: 'Найди студента вуза из своего шортлиста: знакомые, старшие братья и сёстры, соцсети вуза. Задай три вопроса и запиши ответы.', steps: ['Что удивило на первом курсе?', 'Сколько часов в неделю реально уходит на учёбу?', 'Что бы ты выбрал(а) на моём месте?'], check: { type: 'text', ph: ['Ответ на вопрос 1', 'Ответ на вопрос 2', 'Ответ на вопрос 3'] }, xp: 40, coins: 50 });
   L.push({ id: 'probes3', kind: 'vibeu', icon: 'play', title: 'Неделя профессий: 3 пробы', time: 'за неделю', desc: 'Пройди 3 пробы профессий — и посмотри, как сдвинется твой топ направлений.', check: { type: 'auto', fn: () => Object.keys(S.probes).length >= 3, prog: () => Math.min(3, Object.keys(S.probes).length) + ' / 3', go: ['Пройти пробу', 'tab', 'profs'] }, xp: 60, coins: 80 });
   L.push({ id: 'mock', kind: 'vibeu', icon: 'doc', title: 'Первый пробник ЕНТ', time: 'в этом месяце', desc: 'Напиши пробное ЕНТ — в школе, в центре подготовки или онлайн — и введи балл. Покажем шансы на грант в твоих вузах.', check: { type: 'auto', fn: () => !!S.profile.ent, prog: () => S.profile.ent ? 'балл введён' : 'балл не введён', go: ['Ввести балл пробника', 'tab', 'unis'] }, xp: 50, coins: 60 });
   L.push({ id: 'p-ent', kind: 'partner', partner: 'Центр подготовки к ЕНТ', icon: 'doc', title: 'Мини-пробник: 3 задачи по математике', time: '5 минут', desc: 'Разминка перед настоящим пробником. Реши 3 задачи — центр-партнёр подарит скидку на курс.', check: { type: 'quiz', qs: () => MATH_Q, pass: 2 }, xp: 20, coins: 40, prize: 'Скидка 20% на курс ЕНТ' });
   L.push({ id: 'p-ielts', kind: 'partner', partner: 'Школа английского', icon: 'globe', title: 'Экспресс-тест английского', time: '3 минуты', desc: '5 вопросов — и ориентир по уровню. Точный уровень покажет школа на пробном уроке.', check: { type: 'quiz', qs: () => ENG_Q, pass: 3 }, xp: 20, coins: 40, prize: 'Пробный урок IELTS' });
-  L.push({ id: 'p-it', kind: 'partner', partner: 'IT-компания', icon: 'it', title: 'Страница о себе за выходные', time: 'выходные', desc: 'Сделай простую страницу о себе — на конструкторе сайтов или кодом — и пришли ссылку. Авторов лучших работ компания позовёт на экскурсию в офис.', check: { type: 'text', ph: ['Ссылка на твой проект'] }, xp: 80, coins: 100, prize: 'Экскурсия в IT-офис' });
+  L.push({ id: 'p-it', kind: 'partner', partner: 'IT-компания', icon: 'it', title: 'Страница о себе за выходные', time: 'выходные', desc: 'Сделай простую страницу о себе — на конструкторе сайтов или кодом — и пришли ссылку. Авторов лучших работ компания позовёт на экскурсию в офис.', check: { type: 'text', ph: ['Ссылка на твой проект'], url: true }, xp: 80, coins: 100, prize: 'Экскурсия в IT-офис' });
   L.push({ id: 'p-uni', kind: 'partner', partner: 'Вуз-партнёр', icon: 'uni', title: 'Найди 3 факта о студжизни', time: 'за неделю', desc: 'Изучи соцсети вуза-партнёра и найди 3 факта о студенческой жизни: клубы, ивенты, общежитие.', check: { type: 'text', ph: ['Факт 1', 'Факт 2', 'Факт 3'] }, xp: 30, coins: 50, prize: 'Мерч вуза' });
   return L;
 }
@@ -740,6 +743,15 @@ function proofIssue(what, learn) {
   if (/(.)\1{4,}/.test(w + l)) return 'Похоже на набор букв — напиши по-человечески';
   if (w.toLowerCase() === l.toLowerCase()) return 'Ответы одинаковые — это два разных вопроса';
   if (Object.values(S.proof).some((x) => x && x.what && x.what.trim().toLowerCase() === w.toLowerCase())) return 'Этот текст уже был в другом шаге — опиши именно этот';
+  return '';
+}
+/* ответы в квесте: по-человечески, разные, а ссылка — это ссылка */
+function answersIssue(vals, url) {
+  if (url) return /^(https?:\/\/)?([a-zа-яё0-9-]+\.)+[a-zа-яё]{2,}(\/\S*)?$/i.test(vals[0]) ? '' : 'Нужна ссылка: например, mysite.kz или страница в конструкторе';
+  const low = vals.map((x) => x.toLowerCase().replace(/\s+/g, ' '));
+  const k = vals.findIndex((x) => words(x) < 3); if (k >= 0) return `Ответ ${k + 1}: напиши хотя бы 3 слова`;
+  if (low.some((x) => /(.)\1{3,}/.test(x) || new Set(x.split(' ')).size < 3)) return 'Похоже на набор букв. Напиши по-человечески';
+  if (new Set(low).size < low.length) return 'Ответы одинаковые, а вопросы разные';
   return '';
 }
 function proofSheet(t) {
@@ -1179,9 +1191,9 @@ TABS.home = () => {
   const quests = questList().filter((q) => !questDone(q)).length;
   const feed = withPartner(NEWS.filter((x) => myUnis().includes(x.uni)), 2);
   const ns = nextStep(), top = dirRank().slice(0, 3), st = streak(), e = entDay(), run = S.ent.run && S.ent.run.d === today() ? S.ent.run : null;
-  const inHero = ns && pod && ns.a === 'probe' && ns.v === pod.id ? 'probe' : '';
+  const inHero = ns && pod && ns.a === 'probe' && ns.v === pod.id ? 'probe' : ns && ns.a === 'trainer' ? 'ent' : '';
   const left = dq.filter((q) => q.id !== inHero), shiftsDone = PROBES.filter((p) => S.probes[p.id]).length;
-  const DQ = { probe: ['play', 'Проба дня', '3 минуты, +30 опыта'], dil: ['split', 'Дилемма дня', '+5 вайбов'], news: ['bell', 'Новости вузов', '+5 вайбов'] };
+  const DQ = { probe: ['play', 'Проба дня', '3 минуты, +30 опыта'], ent: ['bolt', 'Разминка ЕНТ', '15 вопросов, +15 вайбов'], dil: ['split', 'Дилемма дня', '+5 вайбов'], news: ['bell', 'Новости вузов', '+5 вайбов'] };
   const pics = umDeck().concat(ranked()).map((m) => m.u).filter((u, i, l) => photoOf(u) && l.indexOf(u) === i).slice(0, 3);
   const mc = byId(LIV_CITIES(), moveId()), qn = ENT.length ? 15 : 0, qd = e.done ? qn : run ? run.a.length : 0;
   return {
@@ -1191,7 +1203,7 @@ TABS.home = () => {
       <div class="scroll cscroll"><div class="cspace" aria-hidden="true"></div><button class="cityopen" data-a="cityview">${ic('expand')} Осмотреть</button><div class="csheet"><div class="grab"></div><div class="pad home {E}">
 
       <div class="blk first" id="b-day"><h2>Сегодня</h2><span class="dots3" role="img" aria-label="Сделано ${dqn} из 3">${dq.map((q) => `<i class="${q.done ? 'on' : ''}"></i>`).join('')}</span><p>${dqn === 3 ? `Все три дела закрыты. Серия: ${st} ${plural(st, 'день', 'дня', 'дней')}` : `${dqn} из 3 дел дня`}</p></div>
-      ${ns ? `<button class="hero now" data-a="${ns.a}" data-v="${ns.v || ''}"><span class="now-t"><span class="cap">${esc(ns.k.replace('Следующий шаг · ', ''))}</span><span class="h2">${esc(ns.t)}</span><span class="bs">${esc(String(ns.d).split('. ')[0].replace(/\.$/, ''))}</span><span class="now-b">${esc(ns.btn)} ${ic('chev', 2.6)}</span></span><span class="now-f" aria-hidden="true">${window.VibeHeroes ? window.VibeHeroes.figure(a.id, { emo: 'joy', pose: 'wave' }) : ''}</span></button>` : ''}
+      ${ns ? `<button class="hero hnow" data-a="${ns.a}" data-v="${ns.v || ''}"><span class="hnow-t"><span class="cap">${esc(ns.k.replace('Следующий шаг · ', ''))}</span><span class="h2">${esc(ns.t)}</span><span class="bs">${esc(String(ns.d).split('. ')[0].replace(/\.$/, ''))}</span><span class="hnow-b">${esc(ns.btn)} ${ic('chev', 2.6)}</span></span><span class="hnow-f" aria-hidden="true">${window.VibeHeroes ? window.VibeHeroes.figure(a.id, { emo: 'joy', pose: 'wave' }) : ''}</span></button>` : ''}
       <div class="bento mt8">${left.map((q, i) => bt(q.id === 'dil' ? 'dilemma' : q.a, '', (q.done ? 'done ' : '') + (left.length === 3 && !i ? 'w ' : '') + 'sm', `${ic(q.done ? 'check' : DQ[q.id][0], q.done ? 2.6 : 2)}<b>${DQ[q.id][1]}</b><span>${q.done ? 'готово' : DQ[q.id][2]}</span>`)).join('')}</div>
 
       ${blk('b-adm', 'Поступить', 'ЕНТ, грант и жизнь в новом городе', '<button class="textbtn sm" data-a="tab" data-v="adm">Всё</button>')}
@@ -1209,7 +1221,7 @@ TABS.home = () => {
       </div>
 
       ${blk('b-uni', 'Вузы', 'Где учиться и что там происходит', '<button class="textbtn sm" data-a="newsall">Все новости</button>')}
-      <button class="match" data-a="umatch"><span class="match-p" aria-hidden="true">${pics.map((u) => `<img src="${esc(photoOf(u).file)}" alt="" loading="lazy">`).join('')}</span><span class="match-t"><span class="grow"><b>Вуз-матч</b><span>${umDeck().length ? 'Листай вузы с фото: зайдёт или мимо' : `Мэтчей: ${S.umatch.likes.length}. Посмотри свой список`}</span></span><i>${ic('heart')}</i></span></button>
+      <button class="hmatch" data-a="umatch"><span class="hmatch-p" aria-hidden="true">${pics.map((u) => `<img src="${esc(photoOf(u).file)}" alt="" loading="lazy">`).join('')}</span><span class="hmatch-t"><span class="grow"><b>Вуз-матч</b><span>${umDeck().length ? 'Листай вузы с фото: зайдёт или мимо' : `Мэтчей: ${S.umatch.likes.length}. Посмотри свой список`}</span></span><i>${ic('heart')}</i></span></button>
       ${feed.length ? `<div class="stack mt8">${feed.map(newsItem).join('')}</div>` : `<div class="card mt8"><p class="bs">Жми «Следить» у вуза — здесь появятся его новости и события.</p></div>`}
 
       ${blk('b-play', 'Играть', 'Передохни и собери вайбы')}
@@ -1266,7 +1278,7 @@ const cvPins = () => pins(cvId ? [] : homePins().map(([id, t, o]) => [id, t, Obj
 /* ---------- обучение поверх приложения ---------- */
 const GUIDE = [
   { tab: 'home', sel: '.cspace', emo: 'joy', h: 'Это твой город', t: 'Он растёт от твоих дел: прожил смену — здание выросло, совпал с вузом — появился корпус. Кнопка «Осмотреть» открывает его на весь экран.' },
-  { tab: 'home', sel: '.now', emo: 'wink', h: 'Начинай отсюда', t: 'Здесь всегда одно дело на сейчас. Рядом ещё два коротких: закрой все три — серия продлится.' },
+  { tab: 'home', sel: '.hnow', emo: 'wink', h: 'Начинай отсюда', t: 'Здесь всегда одно дело на сейчас. Рядом ещё два коротких: закрой все три — серия продлится.' },
   { tab: 'home', sel: '#b-adm + .bento', emo: 'think', h: 'Блок «Поступить»', t: 'Разминка ЕНТ на каждый день, шанс на грант по твоему баллу и цена жизни в другом городе.' },
   { tab: 'home', sel: '#b-play + .bento', emo: 'wow', h: 'Блок «Играть»', t: 'Забег, квесты и друзья. Вайбы копятся за дела, а в магазине меняются на вторую смену и призы.' },
   { tab: 'profs', sel: '.pcards', emo: 'joy', h: 'Профессии', t: 'Не читай про работу — проживи смену. Три минуты, пять решений, и видно, твоё или нет.' },
@@ -1494,7 +1506,7 @@ function entNext() {
   if (r.a.length < r.ids.length) { save(); render(); return; }
   const ok = r.ids.filter((id, i) => entQ(id).c === r.a[i]).length, d = entDay(1), first = !d.done;
   d.done = (d.done || 0) + 1; d.score = ok; d.total = r.ids.length; d.last = { ids: r.ids, a: r.a }; d.open = 0; S.ent.run = null; save(); render();
-  track('ent_done', { score: ok }); if (first) reward(0, 15, 'разминка'); if (ok >= 12) setTimeout(confetti, 150);
+  track('ent_done', { score: ok }); if (first) { reward(0, 15, 'разминка'); checkDailyBonus(); } if (ok >= 12) setTimeout(confetti, 150);
 }
 function entWeek() {
   const l = []; for (let i = 6; i >= 0; i--) { const dt = new Date(); dt.setDate(dt.getDate() - i); const e = S.ent.days[localDay(dt)]; l.push([['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'][dt.getDay()], e && e.done ? e.score : null, e && e.total, i === 0]); }
@@ -1535,20 +1547,26 @@ function entResult(d) {
 
 /* ---------- Магазин: вайбы открывают добавку и призы партнёров, скинов нет ---------- */
 const PRIZES = [
-  { id: 'ent', name: 'Скидка 20% на курс подготовки к ЕНТ', price: 200, by: 'Центр подготовки к ЕНТ' },
-  { id: 'ielts', name: 'Пробный урок IELTS', price: 150, by: 'Школа английского' },
-  { id: 'merch', name: 'Мерч и экскурсия по кампусу', price: 250, by: 'Вуз-партнёр' },
-  { id: 'tour', name: 'Экскурсия в офис IT-компании', price: 300, by: 'IT-компания' }
+  { id: 'ent', name: 'Скидка 20% на курс подготовки к ЕНТ', price: 1500, by: 'Центр подготовки к ЕНТ' },
+  { id: 'ielts', name: 'Пробный урок IELTS', price: 800, by: 'Школа английского' },
+  { id: 'merch', name: 'Мерч и экскурсия по кампусу', price: 2000, by: 'Вуз-партнёр' },
+  { id: 'tour', name: 'Экскурсия в офис IT-компании', price: 2000, by: 'IT-компания' }
 ];
+/* что сейчас можно купить: '' — продаём, иначе причина, почему продавать нечего */
+const entBad = (d) => d.last ? d.last.ids.filter((id, i) => { const q = entQ(id); return q && q.c !== d.last.a[i]; }).length : 0;
+const noShift = () => !newShifts() ? 'все пройдены' : S.pro ? 'без лимита' : !freeProbeUsed() ? 'free' : '';
+const noMore = () => S.pro ? 'без лимита' : entCan() || S.ent.run ? 'free' : '';
+const noOpen = () => { const d = entDay(); return !d.done ? 'free' : !entBad(d) ? 'ошибок нет' : S.pro || d.open || entBad(d) <= 3 ? 'открыты' : ''; };
 SCREENS.shop = {
   render() {
-    const d = entDay(), buy = (a, price, off) => off ? `<span class="cap">${off}</span>` : `<button class="minibtn ${S.coins >= price ? 'go' : ''}" data-a="${a}">${coin(price)}</button>`;
+    const free = (a, t) => `<button class="textbtn sm" data-a="${a}">${t}</button>`;
+    const buy = (a, price, off) => off ? `<span class="cap">${off}</span>` : `<button class="minibtn ${S.coins >= price ? 'go' : ''}" data-a="${a}">${coin(price)}</button>`;
     const row = (icon, t, sub, right) => `<div class="prize"><span class="pic">${ic(icon)}</span><span class="grow"><span class="lbl" style="display:block">${t}</span><span class="cap" style="display:block;margin-top:2px">${sub}</span></span>${right}</div>`;
     return { back: true, key: 'shop', html: `<div class="pad {E}"><p class="h1">Магазин</p><p class="bs mt8" style="color:var(--text-2)">Вайбы даём за дела: смены, разминки, шаги плана. Здесь их тратят.</p><div class="row mt12">${coinPill()}</div>
       <p class="sec"><span class="h3">Добавка на сегодня</span></p><div class="stack" style="gap:10px">
-        ${row('play', 'Ещё одна смена', 'Проба профессии сверх дневной', buy('shopshift', EXTRA_COST, S.pro ? 'без лимита' : ''))}
-        ${row('bolt', 'Вторая разминка ЕНТ', 'Другие 15 вопросов', buy('entmore', EXTRA_COST, S.pro ? 'без лимита' : (d.extra || 0) >= Math.max(1, d.done || 0) ? 'открыта' : ''))}
-        ${row('bulb', 'Все разборы ошибок', 'За сегодняшнюю разминку', d.done ? buy('entopen', EXTRA_COST, S.pro || d.open ? 'открыты' : '') : '<button class="textbtn sm" data-a="trainer">К разминке</button>')}</div>
+        ${row('play', 'Ещё одна смена', 'Проба профессии сверх дневной', noShift() === 'free' ? free('pod', S.extra[today()] ? 'К смене' : 'Есть бесплатная') : buy('shopshift', EXTRA_COST, noShift()))}
+        ${row('bolt', 'Вторая разминка ЕНТ', 'Другие 15 вопросов', noMore() === 'free' ? free('trainer', entDay().extra ? 'К разминке' : 'Есть бесплатная') : buy('entmore', EXTRA_COST, noMore()))}
+        ${row('bulb', 'Все разборы ошибок', 'За сегодняшнюю разминку', noOpen() === 'free' ? free('trainer', 'К разминке') : buy('entopen', EXTRA_COST, noOpen()))}</div>
       ${PARTNER_DEMO ? `<p class="sec"><span class="h3">Призы партнёров</span></p><div class="stack" style="gap:10px">${PRIZES.map((z) => { const got = S.prizes[z.id]; return `<div class="prize ${got ? 'got' : ''}"><span class="pic">${ic('gift')}</span><span class="grow"><span class="cap">${esc(z.by)}</span> ${partnerTag(true)}<span class="lbl" style="display:block;margin-top:4px">${esc(z.name)}</span>${got ? `<span class="cap" style="display:block;margin-top:4px">Код-пример: <b>${esc(got)}</b></span>` : ''}</span>${got ? `<span class="badge lime-b">${ic('check')}</span>` : `<button class="minibtn ${S.coins >= z.price ? 'go' : ''}" data-a="redeem" data-v="${z.id}">${coin(z.price)}</button>`}</div>`; }).join('')}</div>` : ''}
       <p class="sec"><span class="h3">За Stars</span></p><div class="stack" style="gap:10px">
         ${li('star', 'VibeU Pro', '450 Stars в месяц · всё без лимита', 'paywall', 'sub')}
@@ -1659,7 +1677,7 @@ SCREENS.quest = {
     }
     return { back: true, key: 'qt-' + q.id,
       html: `<div class="pad {E}">${head}<p class="h1 mt12">Сдать квест</p><p class="body mt8">${esc(q.title)}</p>
-        <div class="stack mt16">${q.check.ph.map((ph, i) => `<label class="fld"><span class="cap">${esc(arr(q.steps)[i] || ph)}</span><textarea id="qt${i}" rows="2" placeholder="${esc(ph)}"></textarea></label>`).join('')}</div>
+        <div class="stack mt16">${q.check.ph.map((ph, i) => `<label class="fld"><span class="cap">${esc(arr(q.steps)[i] || ph)}</span><textarea id="qt${i}" rows="2" placeholder="${esc(ph)}"></textarea></label>`).join('')}</div><p class="bs mt8" id="qt-err" role="alert" style="font-weight:600"></p>
         <p class="note mt12">В прототипе ответы никуда не уходят. В боте их увидит только модератор квеста.</p></div>`,
       main: { text: 'Отправить', a: 'qtext', v: q.id } };
   }
@@ -2483,12 +2501,12 @@ friends() { go('friends'); },
   entstart() { entStart(); },
   entans(v) { entAnswer(+v); },
   entnext() { entNext(); },
-  entopen() { if (S.coins < EXTRA_COST) { toast(`Не хватает ${EXTRA_COST - S.coins} вайбов`, 'coin'); return; } S.coins -= EXTRA_COST; entDay(1).open = 1; haptic('ok'); save(); render(); toast('Все разборы открыты', 'check'); },
-  entmore() { if (S.coins < EXTRA_COST) { toast(`Не хватает ${EXTRA_COST - S.coins} вайбов`, 'coin'); return; } S.coins -= EXTRA_COST; const d = entDay(1); d.extra = (d.extra || 0) + 1; save(); if (S.route.name === 'ent') entStart(); else { render(); toast('Вторая разминка открыта', 'check'); } },
-  shopshift() { if (S.pro) { toast('В Pro смены без лимита', 'check'); return; } if (S.coins < EXTRA_COST) { toast(`Не хватает ${EXTRA_COST - S.coins} вайбов`, 'coin'); return; } S.coins -= EXTRA_COST; S.extra[today()] = (S.extra[today()] || 0) + 1; haptic('ok'); save(); render(); toast('Ещё одна смена на сегодня открыта', 'check'); },
+  entopen() { if (noOpen()) { render(); toast('Сейчас покупать не нужно', 'check'); return; } if (S.coins < EXTRA_COST) { toast(`Не хватает ${EXTRA_COST - S.coins} вайбов`, 'coin'); return; } S.coins -= EXTRA_COST; entDay(1).open = 1; haptic('ok'); save(); render(); toast('Все разборы открыты', 'check'); },
+  entmore() { if (noMore()) { render(); toast('Сейчас покупать не нужно', 'check'); return; } if (S.coins < EXTRA_COST) { toast(`Не хватает ${EXTRA_COST - S.coins} вайбов`, 'coin'); return; } S.coins -= EXTRA_COST; const d = entDay(1); d.extra = (d.extra || 0) + 1; save(); if (S.route.name === 'ent') entStart(); else { render(); toast('Вторая разминка открыта', 'check'); } },
+  shopshift() { if (noShift()) { render(); toast('Сейчас покупать не нужно', 'check'); return; } if (S.coins < EXTRA_COST) { toast(`Не хватает ${EXTRA_COST - S.coins} вайбов`, 'coin'); return; } S.coins -= EXTRA_COST; S.extra[today()] = (S.extra[today()] || 0) + 1; haptic('ok'); save(); render(); toast('Ещё одна смена на сегодня открыта', 'check'); },
   redeem(v) {
     const z = byId(PRIZES, v); if (!z || S.prizes[v]) return;
-    if (S.coins < z.price) { toast(`Не хватает ${z.price - S.coins} вайбов`, 'coin'); return; }
+    if (S.coins < z.price) { toast(`Не хватает ${money(z.price - S.coins)} вайбов`, 'coin'); return; }
     S.coins -= z.price; S.prizes[v] = code4(); haptic('ok'); save(); render(); confetti(); toast('Код — в карточке приза', 'gift');
   },
   demoall(v) { S.demoAll = v === '1'; S.pro = S.demoAll; S.proPlan = S.demoAll ? 'pass' : null; S.report = S.demoAll; save(); render(); toast(S.demoAll ? 'Открыто всё' : 'Замки как у школьника без Pro', S.demoAll ? 'check' : 'lock'); },
@@ -2526,7 +2544,7 @@ friends() { go('friends'); },
   },
   qtext(v) {
     const q = questList().find((x) => x.id === v); const vals = q.check.ph.map((_, i) => ((document.getElementById('qt' + i) || {}).value || '').trim());
-    if (vals.some((x) => x.length < 3)) { toast('Заполни все поля — хотя бы пару слов', 'close'); return; }
+    const bad = answersIssue(vals, q.check.url); if (bad) { const e = document.getElementById('qt-err'); if (e) { e.textContent = bad; e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } haptic('bad'); return; }
     A.qclaim(v);
   },
   qclaim(v) {
