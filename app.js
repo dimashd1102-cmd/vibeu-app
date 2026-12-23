@@ -68,15 +68,26 @@ const EVENT_URL = null;
 const BOT_API = 'https://vibeu-bot.dimashd1102.workers.dev/e';
 /* Pro куплен, а не открыт режимом проверки: иначе бот никогда не спросит основателя про Pro */
 const ownPro = () => !!S.pro && !(DEMO && S.demoAll);
-function ping(e) {
+/* что бот знает о человеке: только то, что нужно, чтобы написать по делу. Имени, школы и контактов здесь нет */
+function botSnap() {
+  const on = !!S.onboarded, r = S.route.name, h = S.hold && byId(PROBES, S.hold.id), p = on ? probeOfDay() : null, vd = vibeDone(S.vibe) || on;
+  const e = S.ent.days[today()], bad = e && e.last ? e.last.ids.filter((id, i) => { const q = entQ(id); return q && q.c !== e.last.a[i]; }).length : 0;
+  const top = on ? ranked(uniDir()).find((m) => !promo(m.u)) : null, lit = on ? litDirs() : new Set(), fresh = on ? PROBES.find((x) => !S.probes[x.id] && !lit.has(probeDir(x))) : null, g = String(S.profile.grade || '10'), road = on ? roadItems(g) : [], step = road.find((t) => !S.road[t.id]);
+  let rad = 0, pair = ''; if (on && S.profile.ent && GR && !ownPro()) { const f = radarFree(); rad = f.all.filter((x) => !f.rows.includes(x)).length; pair = pairName(myPair()) || ''; }
+  return {
+    onb: on, ob: on || !S.ob || !['vibe', 'cards', 'match', 'reveal', 'dirs', 'shift', 'shiftres', 'offer'].includes(S.ob.step) ? '' : S.ob.step, obLeft: vd ? 0 : Math.max(1, VQ.length - arr(S.vibe && S.vibe.a).length),
+    arch: vd ? myArch().id : '', pro: ownPro(), g, on: S.notify !== false, coins: S.coins, streak: streak(), day: Object.keys(S.days || {}).sort().pop() || '',
+    hold: h ? h.id : '', left: h ? h.steps.length - (S.hold.i + 1) : 0, next: p && !S.probes[p.id] ? p.id : '', shifts: newShifts(),
+    bad, err: bad > 3 && !ownPro() && !e.open ? bad - 3 : 0, ent: String(S.profile.ent || ''), rad, pair, uni: top ? top.u.id : '', uniName: top ? uShort(top.u) : '',
+    step: step ? clean(step.title) : '', roadDone: road.filter((t) => S.road[t.id]).length, roadAll: road.length, duo: on ? duoCode() : '', build: fresh ? fresh.id : '', locks: S.locks || 0,
+    proFrom: S.payWhat === 'probe' || r === 'probe' ? 'probe' : r === 'ent' ? 'ent' : r === 'radar' ? 'radar' : r === 'prof' ? 'prof' : ['uni', 'compare'].includes(r) ? 'uni' : S.proFrom || ''
+  };
+}
+function ping(e, m) {
   try {
     if (!IN_TG || !S.tester || !TG.initData || !navigator.sendBeacon) return;
-    const h = S.hold && byId(PROBES, S.hold.id), p = S.onboarded ? probeOfDay() : null, r = S.route.name;
-    navigator.sendBeacon(BOT_API, JSON.stringify({ d: TG.initData, e, s: {
-      onb: !!S.onboarded, ob: S.onboarded || !S.ob || !['vibe', 'cards', 'match', 'reveal', 'dirs', 'shift', 'shiftres', 'offer'].includes(S.ob.step) ? '' : S.ob.step, arch: S.onboarded ? myArch().id : '', pro: ownPro(), g9: String(S.profile.grade) === '9', on: S.notify !== false,
-      hold: h ? h.title : '', left: h ? h.steps.length - (S.hold.i + 1) : 0, next: p && !S.probes[p.id] ? p.title : '',
-      proFrom: S.payWhat === 'probe' || r === 'probe' ? 'probe' : r === 'ent' ? 'ent' : r === 'radar' ? 'radar' : r === 'prof' ? 'prof' : ['uni', 'compare'].includes(r) ? 'uni' : S.proFrom || '' } }));
-  } catch (err) { /* бот не должен ломать приложение */ }
+    navigator.sendBeacon(BOT_API, JSON.stringify({ d: TG.initData, e, m: m || '', s: botSnap() }));
+  } catch (err) { console.warn('bot ping', err); /* бот не должен ломать приложение, но и молчать об ошибке нельзя */ }
 }
 function track(n, p) {
   try {
@@ -872,7 +883,7 @@ SCREENS.bot = {
 const BOT_ANSWERS = {
   free: 'Да. Результат, профиль, план, квесты, город, забег и новости вузов — бесплатно. Pro — для тех, кто хочет понять, как дойти до цели: полный разбор «почему тебе», все пробы сразу, все вузы под тебя и сравнение.',
   who: 'Мы делаем то, чего не хватало нам в 10 классе: честный навигатор без давления. Результаты — ориентир, а не приговор. Твои контакты никому не продаём и вузам не передаём.',
-  '/terms': 'Условия: VibeU даёт ориентиры, а не гарантии поступления. Подписка — 450 Stars на 30 дней, отменить можно в любой момент. Полный текст — по ссылке в приложении.',
+  '/terms': 'Условия: VibeU даёт ориентиры, а не гарантии поступления. Подписка — 450 Stars каждые 30 дней, продлевается сама, отменить можно в любой момент. Полный текст — по ссылке в приложении.',
   '/paysupport': 'Проблема с оплатой? Напиши сюда, что случилось, — ответим в течение суток. Поддержка Telegram с покупками в VibeU не помогает, пиши нам. Если что-то пошло не так по нашей вине, вернём Stars.',
   '/help': 'Команды: /start — открыть VibeU, /terms — условия, /paysupport — помощь с оплатой, /settings — уведомления.',
   '/settings': 'Уведомления включены. Пишу не чаще раза в день, с 15:00 до 20:30. Выключить можно командой /settings в чате с ботом.'
@@ -1611,7 +1622,7 @@ SCREENS.shop = {
         ${row('bulb', 'Все разборы ошибок', 'За сегодняшнюю разминку', noOpen() === 'free' ? free('trainer', 'К разминке') : buy('entopen', EXTRA_COST, noOpen()))}</div>
       ${PARTNER_DEMO ? `<p class="sec"><span class="h3">Призы партнёров</span></p><div class="stack" style="gap:10px">${PRIZES.map((z) => { const got = S.prizes[z.id]; return `<div class="prize ${got ? 'got' : ''}"><span class="pic">${ic('gift')}</span><span class="grow"><span class="cap">${esc(z.by)}</span> ${partnerTag(true)}<span class="lbl" style="display:block;margin-top:4px">${esc(z.name)}</span>${got ? `<span class="cap" style="display:block;margin-top:4px">Код-пример: <b>${esc(got)}</b></span>` : ''}</span>${got ? `<span class="badge lime-b">${ic('check')}</span>` : `<button class="minibtn ${S.coins >= z.price ? 'go' : ''}" data-a="redeem" data-v="${z.id}">${coin(z.price)}</button>`}</div>`; }).join('')}</div>` : ''}
       <p class="sec"><span class="h3">За Stars</span></p><div class="stack" style="gap:10px">
-        ${li('star', 'VibeU Pro', '450 Stars в месяц · всё без лимита', 'paywall', 'sub')}
+        ${li('star', 'VibeU Pro', '450 Stars каждые 30 дней · без лимитов', 'paywall', 'sub')}
         ${li('flag', 'Пропуск «до ЕНТ»', '1 800 Stars · 6 месяцев по цене 4, отчёт внутри', 'paywall', 'pass')}
         ${li('doc', 'Профессиональный отчёт', hasReport() ? 'Открыт' : '500 Stars · один раз', 'report')}</div>
       <p class="note mt16">Попытки в забеге не продаём ни за вайбы, ни за Stars.${PARTNER_DEMO ? ' Призы с пометкой «пример» показывают, как это работает с партнёрами. Приз выдаём кодом — контакты партнёрам не передаём.' : ''}</p></div>` };
@@ -2324,7 +2335,7 @@ SCREENS.paywall = {
   render(p) {
     const pick = p.focus && !p.touched ? p.focus : S.payPick;
     const plans = [
-      ['sub', 'VibeU Pro', 'В месяц, отменить можно в любой момент', 450],
+      ['sub', 'VibeU Pro', 'Каждые 30 дней, продлевается сам, отменить можно в любой момент', 450],
       ['pass', 'Пропуск «до ЕНТ»', '6 месяцев по цене 4 · отчёт внутри', 1800],
       ['report', 'Профессиональный отчёт', 'Один раз · кто ты, профессии, вузы, план', 500]
     ];
@@ -2340,7 +2351,7 @@ SCREENS.paywall = {
       ['Вузы в порядке под тебя', 'топ-3', 'все'],
       ['Шортлист вузов', '3', 'без лимита'],
       ['Сравнение вузов бок о бок', '—', '✓'],
-      ['Грант-радар', '3 вуза', 'все + «что если»'],
+      ['Грант-радар', 'до 3 вузов', 'все + «что если»'],
       ['Переезд: бюджет города', '✓', '✓'],
       ['Калькулятор первого года', '—', '✓']
     ];
@@ -2460,7 +2471,7 @@ const A = {
       <button class="subbtn mt16" data-a="closesheet">Готово</button>`);
   },
   /* вход */
-  obgo(v) { haptic('tap'); if (v === 'meet') S.startedAt = S.startedAt || Date.now(); if (v === 'vibe' && !vibeDone(S.vibe)) S.vibe = { i: 0, a: [], ord: [] }; if (v === 'match') S.three = null; track('ob_step', { step: v }); obGo(v, v === 'vibe' ? arr(S.vibe.a).length % VQ.length : v === 'cards' ? Object.keys(S.cards).length % CARDS.length : 0); },
+  obgo(v) { haptic('tap'); if (v === 'meet') S.startedAt = S.startedAt || Date.now(); if (v === 'vibe' && !vibeDone(S.vibe) && !(S.vibe && arr(S.vibe.a).length && S.vibe.a.length < VQ.length)) S.vibe = { i: 0, a: [], ord: [] }; if (v === 'match') S.three = null; track('ob_step', { step: v }); obGo(v, v === 'vibe' ? arr(S.vibe.a).length % VQ.length : v === 'cards' ? Object.keys(S.cards).length % CARDS.length : 0); },
   obset(v) { const [k, x] = v.split(':'); S.profile[k] = x; haptic('sel'); save(); render(); },
   obvibe(v) {
     if (obBusy(v)) return; const o = S.ob, at = o.i, op = VQ[at].options[+v]; S.vibe.a[at] = +v; S.vibe.i = at; haptic('sel'); save();
@@ -2606,11 +2617,11 @@ friends() { go('friends'); },
     S.quests[v] = Object.assign({}, S.quests[v], { done: today(), code: q.prize ? code4() : null }); S.qrun = null;
     haptic('ok'); reward(q.xp, q.coins, 'квест'); lastKey = ''; render(); setTimeout(confetti, 150);
   },
-  compare() { if (!S.pro) { toast('Сравнение вузов — в Pro', 'lock'); setTimeout(() => go('paywall'), 500); return; } go('compare'); },
+  compare() { if (!S.pro) { toast('Сравнение вузов — в Pro', 'lock'); setTimeout(() => A.paywall('uni'), 500); return; } go('compare'); },
   fav(v) {
     const i = S.favs.indexOf(v);
     if (i >= 0) { S.favs.splice(i, 1); toast('Убрано из шортлиста', 'heart'); }
-    else if (!S.pro && S.favs.length >= 3) { toast('В бесплатной версии — 3 вуза в шортлисте', 'lock'); setTimeout(() => go('paywall'), 600); return; }
+    else if (!S.pro && S.favs.length >= 3) { toast('В бесплатной версии — 3 вуза в шортлисте', 'lock'); setTimeout(() => A.paywall('uni'), 600); return; }
     else { S.favs.push(v); if (!S.follow.includes(v)) S.follow.push(v); haptic('ok'); toast('В шортлисте — новости вуза будут в боте', 'heart'); }
     save(); render();
   },
@@ -2622,11 +2633,11 @@ friends() { go('friends'); },
     track('ent_set', { first, from: S.route.name }); haptic('ok'); save(); render(); toast('Шансы пересчитаны', 'check');
   },
   city(v) { const c = byId(LIV_CITIES(), v); track('move_open', { city: v }); if (S.route.name === 'city') { S.route.p = { id: v }; save(); render(); return; } go('city', { id: c ? c.id : v }); },
-  movepro() { track('move_pro_tap'); go('paywall'); },
+  movepro() { track('move_pro_tap'); A.paywall('uni'); },
   movehome(v) { S.moveHome = v; save(); render(); },
   housing(v) { track('housing_tap', { id: v }); toast('Жильё от партнёров появится к открытому запуску', 'home'); },
   radar() { track('radar_open', { from: S.route.name === 'app' ? S.route.p.tab : S.route.name }); go('radar'); },
-  radarpro(v) { track('radar_pro_tap', { what: v }); go('paywall'); },
+  radarpro(v) { track('radar_pro_tap', { what: v }); A.paywall('radar'); },
   pair(v) { S.profile.pair = v; track('radar_pair', { pair: v }); save(); render(); },
   road(v) {
     const t = roadTask(v); if (!t) return;
@@ -2712,7 +2723,7 @@ friends() { go('friends'); },
   sheetprof(v) { closeSheet(); A.prof(v); },
   'redo-vibe'() { if (!DEMO && S.vibeAt && Date.now() - new Date(S.vibeAt) < 30 * 864e5) { toast('Архетип можно пересобрать раз в месяц', 'lock'); return; } if (vibeDone(S.vibe)) S.snap.vibe = S.vibe.a.slice(); S.vibeAt = today(); S.vibe = { i: 0, a: [], ord: [] }; S.ob = { step: 'vibe', i: 0, redo: true }; save(); go('start'); },
   'redo-cards'() { if (cardsFull(S.cards)) S.snap.cards = Object.assign({}, S.cards); S.cards = {}; S.ob = { step: 'cards', i: 0, redo: true }; save(); go('start'); },
-  paywall(v) { S.payWhat = v; S.proFrom = { ent: 'ent', radar: 'radar', prof: 'prof', uni: 'uni', compare: 'uni' }[S.route.name] || (v === 'probe' ? 'probe' : ''); ping('paywall'); track('paywall_open', { from: S.route.name === 'app' ? S.route.p.tab : S.route.name, what: v || null }); go('paywall', ['sub', 'pass', 'report'].includes(v) ? { focus: v } : {}); },
+  paywall(v) { S.payWhat = v; S.proFrom = { ent: 'ent', radar: 'radar', prof: 'prof', uni: 'uni', compare: 'uni' }[S.route.name] || (['probe', 'uni', 'radar'].includes(v) ? v : ''); ping('paywall'); track('paywall_open', { from: S.route.name === 'app' ? S.route.p.tab : S.route.name, what: v || null }); go('paywall', ['sub', 'pass', 'report'].includes(v) ? { focus: v } : {}); },
   lockpro() { S.hold = S.probeRun; S.probeRun = null; save(); closeSheet(); A.paywall('probe'); },
   paypick(v) { S.payPick = v; haptic('sel'); S.route.p = Object.assign({}, S.route.p, { touched: true }); save(); render(); },
   pay(v) {
@@ -2764,7 +2775,7 @@ function demoProfile() {
 function obBusy(v) { if (APP.dataset.busy) return true; APP.dataset.busy = 1; const b = APP.querySelector(`.c-panel .c-opt[data-v="${v}"]`); APP.querySelectorAll('.c-panel .c-opt').forEach((x) => { x.disabled = true; }); if (b) b.classList.add('on'); return false; }
 function lockSheet(id) {
   const p = byId(PROBES, id), left = p ? p.steps.length - 1 : 4, ok = S.coins >= EXTRA_COST;
-  track('lock_shown', { what: 'probe' });
+  S.locks = (S.locks || 0) + 1; ping('lock'); track('lock_shown', { what: 'probe' });
   sheet(`<p class="cap">Смена на паузе</p><p class="h2 mt4">Начало есть. Дальше ещё ${left} ${plural(left, 'решение', 'решения', 'решений')} и итог</p><p class="bs mt8" style="color:var(--text-2)">Бесплатная смена на сегодня уже была. Место сохраним.</p>
     <button class="mainbtn mt16" data-a="unlock" ${ok ? '' : 'disabled'}>${ok ? `Открыть за ${EXTRA_COST} вайбов` : `Не хватает ${EXTRA_COST - S.coins} вайбов`}</button><button class="subbtn" data-a="holdprobe">Завтра, бесплатно</button><button class="textbtn" style="display:block;margin:4px auto 0" data-a="lockpro">Смены без лимита — в Pro</button>`);
 }
@@ -2835,22 +2846,32 @@ applyTheme();
   if (vibeDone({ a: vibeA() })) { S.back = S.onboarded ? [rootRoute()] : []; S.route = { name: 'compat', p: { id: f.id } }; save(); }
 })();
 /* кнопки бота: ?go=shift|ent|hold|dil|road|pro|home, ?t=1 — тестер, ?back=1 — бонус за возвращение для проверки */
+let botM = '';
 (function botIn() {
   let q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
   const g = q.get('go'); if (IN_TG && q.get('t') === '1' && !S.tester) { S.tester = 1; save(); }
-  noteVisit(q.get('back') === '1' && (S.tester || !IN_TG));
+  noteVisit(q.get('back') === '1' && (S.tester || !IN_TG)); botM = (q.get('m') || '').slice(0, 24);
   if (!g && !q.get('t')) return;
-  try { const u = new URL(location.href); ['go', 't', 'back'].forEach((k) => u.searchParams.delete(k)); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) {}
+  try { const u = new URL(location.href); ['go', 't', 'back', 'm', 'v', 'k'].forEach((k) => u.searchParams.delete(k)); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) {}
+  const v = q.get('v') || '', k = q.get('k'), kn = k == null ? NaN : Number(k);
+  /* ответ на первый вопрос теста прямо из чата: засчитываем и дальше идём со второго */
+  if (g === 'v1' && !S.onboarded) { if (VQ[0] && VQ[0].options[kn] && !vibeDone(S.vibe) && !arr(S.vibe.a).length) { S.vibe = { i: 1, a: [kn], ord: [VQ[0].options.map((_, x) => x)] }; if (S.ob.step === 'vibe') S.ob.i = 1; if (S.ob.step === 'intro') { S.ob.step = 'meet'; S.startedAt = S.startedAt || Date.now(); } save(); setTimeout(() => toast('Ответ засчитан', 'check'), 700); } return; }
   if (!g || !S.onboarded) return;
-  S.back = []; S.route = { name: 'app', p: { tab: g === 'road' ? 'path' : 'home' } }; save();
-  const h = S.hold && byId(PROBES, S.hold.id);
-  if (g === 'hold' && h) setTimeout(() => A.probe(S.hold.id), 0);
-  else if (g === 'shift' || g === 'hold') { const p = probeOfDay(); if (p && !S.probes[p.id] && (S.pro || !freeProbeUsed())) setTimeout(() => A.probe(p.id), 0); else if (!entDay().done) setTimeout(() => A.trainer(), 0); }
-  else if (g === 'ent') setTimeout(() => A.trainer(), 0);
+  S.back = []; S.route = { name: 'app', p: { tab: g === 'road' ? 'path' : g === 'unis' ? 'unis' : 'home' } }; save();
+  const run = (f) => setTimeout(f, 0), h = S.hold && byId(PROBES, S.hold.id), pr = byId(PROBES, v), p = pr && !S.probes[pr.id] ? pr : probeOfDay(), free = S.pro || !freeProbeUsed();
+  if (g === 'hold' && h) run(() => A.probe(S.hold.id));
+  else if (g === 'shift' || g === 'hold') {
+    if (p && !S.probes[p.id] && free) run(() => { A.probe(p.id); const st = p.steps[0]; if (p === pr && S.probeRun && S.probeRun.i < 0 && arr(st.options)[kn]) { A.pstart(); A.pans(kn); } });
+    else if (!entDay().done) run(() => A.trainer());
+  }
+  else if (g === 'ent') run(() => A.trainer());
   else if (g === 'dil') setTimeout(() => A.dilemma(), 500);
-  else if (g === 'pro' && !ownPro()) setTimeout(() => A.paywall('bot'), 0);
+  else if (g === 'uni' && byId(UNIS, v)) run(() => A.uni(v));
+  else if (g === 'redo') run(() => A['redo-vibe']());
+  else if (g === 'radar') run(() => A.radar());
+  else if (['pro', 'pass', 'report'].includes(g) && !ownPro()) run(() => A.paywall(g === 'pro' ? 'sub' : g));
 })();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ping('hide'); else { noteVisit(); ping('open'); } });
 render();
-ping('open');
+ping('open', botM);
 })();

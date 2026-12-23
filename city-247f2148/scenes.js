@@ -191,7 +191,7 @@ const SHIFT = {
     (o) => ic('piggy', 222, 96, 1.35) + tag(222, 156, '1,5 млн ₸') + ic('coin', 318, 60, 0.7, 'flo', 0.4) + me(-8, 34, 166, who(o, 'think', 'think', 'badge')) + say(150, 28, 'куда?', { z: 15 })
   ] },
   programmer: { bg: ['night', 'paper', 'lime', 'paper', 'night'], s: [
-    (o) => me(2, 34, 166, who(o, 'panic', 'shrug', 'headset')) + at(256, 92, 1.65, P.phone(c(0, -12, 12, Y, 3) + l('M-4-12h8', 3) + `<g class="m jit">${r(-19, 14, 38, 14, 6, K, 0)}${t(0, 24.5, 'Оплатить', 7.5, Y)}</g>`)) + `<g class="m tap">${at(292, 142, 0.9, p('M-8 26l-14-16q-4-8 6-8l6 6v-30q0-8 7-8t7 8v18l16 4q8 2 6 10l-4 18z', W, 4))}</g>`,
+    (o) => me(2, 34, 166, who(o, 'panic', 'shrug', 'headset')) + at(256, 92, 1.65, P.phone(c(0, -12, 12, Y, 3) + l('M-4-12h8', 3) + `<g class="m jit">${r(-19, 14, 38, 14, 6, K, 0)}${t(0, 24.2, 'Оплатить', 6.4, Y)}</g>`)) + `<g class="m tap">${at(292, 142, 0.9, p('M-8 26l-14-16q-4-8 6-8l6 6v-30q0-8 7-8t7 8v18l16 4q8 2 6 10l-4 18z', W, 4))}</g>`,
     (o) => spot(o, 'headset', at(240, 82, 1.45, P.screen(lines(-50, -34, [40, 34, 62, 12, 70], 13, [Y, W, W, W, Y]))) + at(292, 66, 1, c(0, 0, 19, W, 4) + at(0, 1, 0.5, P.bug()), 'crw')),
     (o) => me(-8, 34, 166, who(o, 'think', 'think', 'headset')) + r(168, 46, 170, 72, 14, K) + t(253, 94, 'pri<tspan fill="#D4FF00" class="swp1">s</tspan>e', 40, W) + an(c(254, 82, 24, 'none', 5), 'pul') + ic('bug', 204, 146, 0.62, 'crw'),
     (o) => order(o, ['bug', 'phone', 'chat', 'palette'], 'headset', ic('clock', 206, 54, 1) + tag(284, 54, '3 часа')),
