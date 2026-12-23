@@ -64,6 +64,20 @@ const unb64u = (s) => { try { return decodeURIComponent(escape(atob(String(s).re
 
 /* аналитика: события копим в S.ev; когда у бота появится приёмник, укажем EVENT_URL — уйдут туда без имени и контактов */
 const EVENT_URL = null;
+/* бот узнаёт, что человек вышел, только если тот открыл приложение с меткой тестера (?t=1). Остальные ничего не отправляют */
+const BOT_API = 'https://vibeu-bot.dimashd1102.workers.dev/e';
+/* Pro куплен, а не открыт режимом проверки: иначе бот никогда не спросит основателя про Pro */
+const ownPro = () => !!S.pro && !(DEMO && S.demoAll);
+function ping(e) {
+  try {
+    if (!IN_TG || !S.tester || !TG.initData || !navigator.sendBeacon) return;
+    const h = S.hold && byId(PROBES, S.hold.id), p = S.onboarded ? probeOfDay() : null, r = S.route.name;
+    navigator.sendBeacon(BOT_API, JSON.stringify({ d: TG.initData, e, s: {
+      onb: !!S.onboarded, ob: S.onboarded || !S.ob || !['vibe', 'cards', 'match', 'reveal', 'dirs', 'shift', 'shiftres', 'offer'].includes(S.ob.step) ? '' : S.ob.step, arch: S.onboarded ? myArch().id : '', pro: ownPro(), g9: String(S.profile.grade) === '9', on: S.notify !== false,
+      hold: h ? h.title : '', left: h ? h.steps.length - (S.hold.i + 1) : 0, next: p && !S.probes[p.id] ? p.title : '',
+      proFrom: S.payWhat === 'probe' || r === 'probe' ? 'probe' : r === 'ent' ? 'ent' : r === 'radar' ? 'radar' : r === 'prof' ? 'prof' : ['uni', 'compare'].includes(r) ? 'uni' : S.proFrom || '' } }));
+  } catch (err) { /* бот не должен ломать приложение */ }
+}
 function track(n, p) {
   try {
     if (!S.uid) S.uid = Math.random().toString(36).slice(2, 10);
@@ -377,6 +391,29 @@ function reward(xp, coins, why) {
   if (coins) setTimeout(() => flyCoins(coins), 80);
   lvlUp(lv);
 }
+/* множители: сезон (data/seasons.json) и возвращение после 3 дней. Выше ×2 не бывает и друг с другом не складываются */
+const SEASONS = arr(D.seasons), BACK_GAP = 3;
+const seasonNow = () => SEASONS.find((q) => q.from <= today() && today() <= q.to) || null;
+const backOn = () => !!(S.comeback && !S.comeback.used && S.comeback.till >= today());
+function multOf(deed) { const q = seasonNow(); return q && q.deed === deed ? q.x : deed !== 'road' && backOn() ? 2 : 1; }
+/* сколько вайбов даст дело сейчас; pay — дело сделано, бонус за возвращение истрачен */
+const DEED = { shift: 15, ent: 15, road: 30 };
+function deedCoins(deed, pay) { const x = multOf(deed), q = seasonNow(); if (pay && x > 1 && !(q && q.deed === deed)) { S.comeback.used = today(); save(); } return DEED[deed] * x; }
+function addDays(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return localDay(d); }
+/* заметили перерыв — включаем бонус на три дня */
+function noteVisit(force) {
+  if (!S.onboarded) return;
+  const last = S.seenDay || Object.keys(S.days || {}).sort().pop();
+  if (force || (last && addDays(last, BACK_GAP) <= today())) S.comeback = { d: today(), till: addDays(today(), 2), used: 0 };
+  S.seenDay = today(); save();
+}
+function multLine() {
+  const q = seasonNow(), what = { shift: 'смену профессии', ent: 'разминку ЕНТ', road: 'каждый шаг плана' };
+  if (q && !(q.deed === 'shift' && !newShifts())) return `<button class="xline mt8" data-a="${q.deed === 'ent' ? 'trainer' : q.deed === 'road' ? 'tab' : 'pod'}" data-v="${q.deed === 'road' ? 'path' : ''}"><b class="xbig">×${q.x}</b><span class="grow"><b>${esc(q.name)}</b><span>${DEED[q.deed] * q.x} вайбов за ${what[q.deed]}, до ${fmtDate(q.to)}</span></span>${ic('chev', 2.4)}</button>`;
+  if (backOn()) return `<div class="xline mt8"><b class="xbig">×2</b><span class="grow"><b>С возвращением</b><span>30 вайбов за первую смену или разминку, до ${fmtDate(S.comeback.till)}</span></span></div>`;
+  return '';
+}
+
 /* награда за дело выдаётся один раз: повторная отметка шага или пересдача теста вайбы не накручивает */
 function rewardOnce(key, xp, coins, why) { if (S.paid[key]) return false; S.paid[key] = today(); reward(xp, coins, why); return true; }
 function markActive() { S.days[today()] = 1; }
@@ -526,7 +563,7 @@ function dailyQuests() {
   const d = S.daily[today()] || {};
   return [
     /* новые смены кончились — третьим делом становится разминка, иначе бонус дня не закрыть */
-    newShifts() || (S.probeDay[today()] || 0) > 0 ? { id: 'probe', n: 'Пройди пробу дня', r: '+30 опыта', done: (S.probeDay[today()] || 0) > 0, a: 'pod' } : { id: 'ent', n: 'Сделай разминку ЕНТ', r: '+15 вайбов', done: !!entDay().done, a: 'trainer' },
+    newShifts() || (S.probeDay[today()] || 0) > 0 ? { id: 'probe', n: 'Пройди пробу дня', r: '+30 опыта', done: (S.probeDay[today()] || 0) > 0, a: 'pod' } : { id: 'ent', n: 'Сделай разминку ЕНТ', r: `+${deedCoins('ent')} вайбов`, done: !!entDay().done, a: 'trainer' },
     { id: 'dil', n: 'Ответь на дилемму дня', r: '+5 вайбов', done: !!d.dil, a: 'dilemma' },
     { id: 'news', n: 'Загляни в новости своих вузов', r: '+5 вайбов', done: !!d.news, a: 'digest' }
   ];
@@ -728,7 +765,7 @@ function roadList(list, limit) {
   if (limit) list = list.filter((t) => !S.road[t.id]).slice(0, limit);
   const firstOpen = list.findIndex((t) => !S.road[t.id]);
   return `<div class="road">${list.map((t, i) => { const done = !!S.road[t.id], au = ROAD_AUTO[t.id], pr = S.proof[t.id];
-    const rew = S.paid['road:' + t.id] ? (done ? (pr ? 'сдано · в карьерном паспорте' : 'сделано') : 'награда уже получена') : `+${t.xp || 10} опыта · +30 вайбов${au ? '' : ' · +10 за фото'}`;
+    const rew = S.paid['road:' + t.id] ? (done ? (pr ? 'сдано · в карьерном паспорте' : 'сделано') : 'награда уже получена') : `+${t.xp || 10} опыта · +${deedCoins('road')} вайбов${au ? '' : ' · +10 за фото'}`;
     return `<div class="rs ${done ? 'done' : i === firstOpen ? 'now' : ''}"><span class="dot">${ic('check', 3)}</span>
     <div class="rc"><div class="grow"><p class="lbl">${escc(t.title)}</p>${t.desc ? `<p class="bs mt4">${escc(t.desc)}</p>` : ''}<p class="cap mt8">${escc(t.when || '')}${clean(t.when) ? ' · ' : ''}${rew}</p>
       ${!done ? `<button class="rsub ${au && !au.ok() ? 'auto' : ''}" data-a="road" data-v="${t.id}">${au ? (au.ok() ? `${ic('check', 3)}<span>Готово — забрать награду</span>` : `${ic('bolt', 2.5)}<span>${esc(au.how)}</span>`) : `${ic('check', 3)}<span>Сдать шаг</span>`}</button>` : pr ? `<button class="textbtn sm mt8" data-a="road" data-v="${t.id}">Мой отчёт</button>` : ''}</div>
@@ -836,9 +873,9 @@ const BOT_ANSWERS = {
   free: 'Да. Результат, профиль, план, квесты, город, забег и новости вузов — бесплатно. Pro — для тех, кто хочет понять, как дойти до цели: полный разбор «почему тебе», все пробы сразу, все вузы под тебя и сравнение.',
   who: 'Мы делаем то, чего не хватало нам в 10 классе: честный навигатор без давления. Результаты — ориентир, а не приговор. Твои контакты никому не продаём и вузам не передаём.',
   '/terms': 'Условия: VibeU даёт ориентиры, а не гарантии поступления. Подписка — 450 Stars на 30 дней, отменить можно в любой момент. Полный текст — по ссылке в приложении.',
-  '/paysupport': 'Проблема с оплатой? Напиши сюда, что случилось, — ответим в течение суток. Если что-то пошло не так по нашей вине, вернём Stars.',
+  '/paysupport': 'Проблема с оплатой? Напиши сюда, что случилось, — ответим в течение суток. Поддержка Telegram с покупками в VibeU не помогает, пиши нам. Если что-то пошло не так по нашей вине, вернём Stars.',
   '/help': 'Команды: /start — открыть VibeU, /terms — условия, /paysupport — помощь с оплатой, /settings — уведомления.',
-  '/settings': 'Уведомления включены. Присылаю дайджест вузов раз в неделю, шаги плана и пробу дня — не чаще раза в день.'
+  '/settings': 'Уведомления включены. Пишу не чаще раза в день, с 15:00 до 20:30. Выключить можно командой /settings в чате с ботом.'
 };
 
 /* Интро — вау-экран */
@@ -1170,13 +1207,13 @@ function nextStep() {
   const pod = probeOfDay(), g = String(S.profile.grade || '10');
   if (monthReady() && !S.m0.seen) return { k: 'Прошёл месяц', t: 'Твой месяц в городе', d: 'Твои дела, что стало ближе и на какие вузы посмотреть.', btn: 'Открыть', a: 'month' };
   const duo = S.duoIn && friendBy(S.duoIn); if (duo && !S.paid['duo:' + duo.id]) return { k: 'Друг рядом', t: `${friendName(duo)} ждёт сравнения`, d: 'Его дом уже стоит в твоём городе. Посмотри, какой у вас дуэт.', btn: 'Сравнить вайбы', a: 'compat', v: duo.id };
-  if (S.hold && byId(PROBES, S.hold.id) && (S.pro || !freeProbeUsed())) return { k: 'Смена ждёт тебя', t: 'Доиграй смену', d: `${byId(PROBES, S.hold.id).title}. Ты остановился на втором решении.`, btn: 'Продолжить', a: 'probe', v: S.hold.id };
-  if (pod && !S.probes[pod.id] && (S.pro || !freeProbeUsed())) return { k: 'Следующий шаг · 3 минуты', t: 'Проживи смену', d: `${pod.title}. Решения, последствия и мини-игры — проверь, твоё ли это.`, btn: 'Начать смену', a: 'probe', v: pod.id, r: '+30 опыта · +15 вайбов · здание зажжётся' };
-  if (g !== '9' && !entDay().done) return { k: 'Следующий шаг · 7 минут', t: 'Разминка ЕНТ', d: '15 вопросов: математическая грамотность, чтение, история Казахстана. Ошибки сразу разберём.', btn: S.ent.run && S.ent.run.d === today() ? 'Продолжить' : 'Начать разминку', a: 'trainer', r: '+15 вайбов · +1 попытка в забеге' };
+  if (S.hold && byId(PROBES, S.hold.id) && (S.pro || !freeProbeUsed())) return { k: 'Смена ждёт тебя', t: 'Доиграй смену', d: `${byId(PROBES, S.hold.id).title}. Дальше — второе решение, место сохранили.`, btn: 'Продолжить', a: 'probe', v: S.hold.id };
+  if (pod && !S.probes[pod.id] && (S.pro || !freeProbeUsed())) return { k: 'Следующий шаг · 3 минуты', t: 'Проживи смену', d: `${pod.title}. Решения, последствия и мини-игры — проверь, твоё ли это.`, btn: 'Начать смену', a: 'probe', v: pod.id, r: `+30 опыта · +${deedCoins('shift')} вайбов · здание зажжётся` };
+  if (g !== '9' && !entDay().done) return { k: 'Следующий шаг · 7 минут', t: 'Разминка ЕНТ', d: '15 вопросов: математическая грамотность, чтение, история Казахстана. Ошибки сразу разберём.', btn: S.ent.run && S.ent.run.d === today() ? 'Продолжить' : 'Начать разминку', a: 'trainer', r: `+${deedCoins('ent')} вайбов · +1 попытка в забеге` };
   if (!S.profile.ent && g !== '9') return { k: 'Следующий шаг · 1 минута', t: 'Узнай шанс на грант', d: 'Введи балл пробного ЕНТ — покажем оценку по каждому вузу.', btn: 'Ввести балл', a: GR ? 'radar' : 'tab', v: 'unis' };
   if (!S.umatch.done && umDeck().length) return { k: 'Следующий шаг · 2 минуты', t: 'Собери свои вузы', d: 'Вуз-матч: листай вузы с фото — зайдёт или мимо. Мэтчи попадут в твою ленту.', btn: 'Листать вузы', a: 'umatch', r: '+20 опыта · +20 вайбов' };
   const step = roadItems(g).find((t) => !S.road[t.id]);
-  if (step) return { k: `Шаг плана · ${g} класс`, t: clean(step.title), d: clean(step.desc), btn: 'Открыть план', a: 'tab', v: 'path', r: `+${step.xp || 10} опыта · +30 вайбов` };
+  if (step) return { k: `Шаг плана · ${g} класс`, t: clean(step.title), d: clean(step.desc), btn: 'Открыть план', a: 'tab', v: 'path', r: `+${step.xp || 10} опыта · +${deedCoins('road')} вайбов` };
   return null;
 }
 const blk = (id, t, d, link) => `<div class="blk" id="${id}"><h2>${t}</h2>${link || ''}<p>${d}</p></div>`;
@@ -1193,7 +1230,7 @@ TABS.home = () => {
   const ns = nextStep(), top = dirRank().slice(0, 3), st = streak(), e = entDay(), run = S.ent.run && S.ent.run.d === today() ? S.ent.run : null;
   const inHero = ns && pod && ns.a === 'probe' && ns.v === pod.id ? 'probe' : ns && ns.a === 'trainer' ? 'ent' : '';
   const left = dq.filter((q) => q.id !== inHero), shiftsDone = PROBES.filter((p) => S.probes[p.id]).length;
-  const DQ = { probe: ['play', 'Проба дня', '3 минуты, +30 опыта'], ent: ['bolt', 'Разминка ЕНТ', '15 вопросов, +15 вайбов'], dil: ['split', 'Дилемма дня', '+5 вайбов'], news: ['bell', 'Новости вузов', '+5 вайбов'] };
+  const DQ = { probe: ['play', 'Проба дня', multOf('shift') > 1 ? `3 минуты, +${deedCoins('shift')} вайбов` : '3 минуты, +30 опыта'], ent: ['bolt', 'Разминка ЕНТ', `15 вопросов, +${deedCoins('ent')} вайбов`], dil: ['split', 'Дилемма дня', '+5 вайбов'], news: ['bell', 'Новости вузов', '+5 вайбов'] };
   const pics = umDeck().concat(ranked()).map((m) => m.u).filter((u, i, l) => photoOf(u) && l.indexOf(u) === i).slice(0, 3);
   const mc = byId(LIV_CITIES(), moveId()), qn = ENT.length ? 15 : 0, qd = e.done ? qn : run ? run.a.length : 0;
   return {
@@ -1204,6 +1241,7 @@ TABS.home = () => {
 
       <div class="blk first" id="b-day"><h2>Сегодня</h2><span class="dots3" role="img" aria-label="Сделано ${dqn} из 3">${dq.map((q) => `<i class="${q.done ? 'on' : ''}"></i>`).join('')}</span><p>${dqn === 3 ? `Все три дела закрыты. Серия: ${st} ${plural(st, 'день', 'дня', 'дней')}` : `${dqn} из 3 дел дня`}</p></div>
       ${ns ? `<button class="hero hnow" data-a="${ns.a}" data-v="${ns.v || ''}"><span class="hnow-t"><span class="cap">${esc(ns.k.replace('Следующий шаг · ', ''))}</span><span class="h2">${esc(ns.t)}</span><span class="bs">${esc(String(ns.d).split('. ')[0].replace(/\.$/, ''))}</span><span class="hnow-b">${esc(ns.btn)} ${ic('chev', 2.6)}</span></span><span class="hnow-f" aria-hidden="true">${window.VibeHeroes ? window.VibeHeroes.figure(a.id, { emo: 'joy', pose: 'wave' }) : ''}</span></button>` : ''}
+      ${multLine()}
       <div class="bento mt8">${left.map((q, i) => bt(q.id === 'dil' ? 'dilemma' : q.a, '', (q.done ? 'done ' : '') + (left.length === 3 && !i ? 'w ' : '') + 'sm', `${ic(q.done ? 'check' : DQ[q.id][0], q.done ? 2.6 : 2)}<b>${DQ[q.id][1]}</b><span>${q.done ? 'готово' : DQ[q.id][2]}</span>`)).join('')}</div>
 
       ${blk('b-adm', 'Поступить', 'ЕНТ, грант и жизнь в новом городе', '<button class="textbtn sm" data-a="tab" data-v="adm">Всё</button>')}
@@ -1467,7 +1505,7 @@ TABS.adm = () => {
       ${ENT.length ? `<div class="hero nstep mt16"><span class="nstar">${starSvg(2.4)}</span><p class="cap">Тренажёр ЕНТ · 7 минут</p><p class="h2 mt4">${d.done ? `Сегодня: ${d.score} из ${d.total}` : run ? `Вопрос ${run.a.length + 1} из ${run.ids.length}` : 'Разминка дня: 15 вопросов'}</p>
         <p class="bs mt8">${d.done ? (S.pro || d.extra >= d.done ? 'Можно ещё одну: вопросы будут другие.' : 'Завтра будут новые вопросы.') : 'Математическая грамотность, чтение и история Казахстана — три обязательных предмета.'}</p>
         <button class="mainbtn dark mt16" data-a="trainer">${d.done ? 'Разбор и вторая разминка' : run ? 'Продолжить' : 'Начать разминку'} ${ic('chev')}</button>
-        ${d.done ? '' : '<p class="cap mt8 nrew">+15 вайбов · +1 попытка в забеге</p>'}</div>${entWeek()}` : ''}
+        ${d.done ? '' : `<p class="cap mt8 nrew">+${deedCoins('ent')} вайбов · +1 попытка в забеге</p>`}</div>${entWeek()}` : ''}
       <p class="sec"><span class="h3">Грант-радар</span>${S.profile.ent ? '<button class="textbtn sm" data-a="radar">Открыть</button>' : ''}</p>
       ${S.profile.ent && GR ? radarHero() : scoreBox(false)}
       <div class="bento mt12">
@@ -1510,7 +1548,7 @@ function entNext() {
   if (r.a.length < r.ids.length) { save(); render(); return; }
   const ok = r.ids.filter((id, i) => entQ(id).c === r.a[i]).length, d = entDay(1), first = !d.done;
   d.done = (d.done || 0) + 1; d.score = ok; d.total = r.ids.length; d.last = { ids: r.ids, a: r.a }; d.open = 0; S.ent.run = null; save(); render();
-  track('ent_done', { score: ok }); if (first) { reward(0, 15, 'разминка'); checkDailyBonus(); } if (ok >= 12) setTimeout(confetti, 150);
+  track('ent_done', { score: ok }); if (first) { reward(0, deedCoins('ent', 1), 'разминка'); checkDailyBonus(); } if (ok >= 12) setTimeout(confetti, 150);
 }
 function entWeek() {
   const l = []; for (let i = 6; i >= 0; i--) { const dt = new Date(); dt.setDate(dt.getDate() - i); const e = S.ent.days[localDay(dt)]; l.push([['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'][dt.getDay()], e && e.done ? e.score : null, e && e.total, i === 0]); }
@@ -2417,7 +2455,7 @@ const A = {
   },
   botlater() {
     if (!IN_TG) { go('bot', { later: true }); return; }
-    sheet(`<p class="h2">Уведомления в боте</p><p class="bs mt8" style="color:var(--text-2)">Дайджест вузов раз в неделю, шаги плана и проба дня. Не чаще одного сообщения в день.</p>
+    sheet(`<p class="h2">Уведомления в боте</p><p class="bs mt8" style="color:var(--text-2)">Напомню про смену, разминку и бонусы. Не чаще раза в день, с 15:00 до 20:30.</p>
       <div class="seg mt16"><button class="${S.notify !== false ? 'on' : ''}" data-a="notify" data-v="1">Включены</button><button class="${S.notify === false ? 'on' : ''}" data-a="notify" data-v="0">Выключены</button></div>
       <button class="subbtn mt16" data-a="closesheet">Готово</button>`);
   },
@@ -2482,7 +2520,7 @@ const A = {
   umreset() { S.umatch = { likes: [], skips: [], done: S.umatch.done, hist: [] }; save(); lastKey = ''; go('umatch', {}, { replace: true }); },
   umfavs() { S.uniTab = 'fav'; save(); home('unis'); },
   dir(v) { S.dirFilter = v; if (S.onboarded) home('profs'); else toast('Профессии направления — во вкладке «Профессии» после первого входа', 'bag'); },
-  notify(v) { S.notify = v === '1'; haptic('sel'); save(); const sh = APP.querySelector('.scrim'); if (sh) { closeSheet(); render(); A.botlater(); } else render(); },
+  notify(v) { S.notify = v === '1'; ping('notify'); haptic('sel'); save(); const sh = APP.querySelector('.scrim'); if (sh) { closeSheet(); render(); A.botlater(); } else render(); },
   tab(v) { haptic('sel'); home(v); },
   scrollto(v) { const el = document.getElementById(v); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
   dirf(v) { S.dirFilter = v; save(); render(); },
@@ -2596,7 +2634,7 @@ friends() { go('friends'); },
     if (S.road[v]) { if (S.proof[v]) proofSheet(t); return; }
     if (au) {
       if (!au.ok()) { toast(au.go, 'bolt'); setTimeout(() => (au.a === 'tab' ? home(au.v) : go(au.a)), 600); return; }
-      S.road[v] = today(); haptic('ok'); markActive(); save(); render(); rewardOnce('road:' + v, t.xp || 10, 30, 'шаг плана'); return;
+      S.road[v] = today(); haptic('ok'); markActive(); save(); render(); rewardOnce('road:' + v, t.xp || 10, deedCoins('road'), 'шаг плана'); return;
     }
     if (proofsToday() >= ROAD_DAY_MAX) { toast(`На сегодня ${ROAD_DAY_MAX} шага — максимум. Остальное — завтра`, 'lock'); return; }
     proofSheet(t);
@@ -2610,7 +2648,7 @@ friends() { go('friends'); },
     S.road[v] = today(); haptic('ok'); markActive(); closeSheet();
     save();
     track('road_proof', { id: v, photo: !!img });
-    render(); rewardOnce('road:' + v, t.xp || 10, 30 + (img ? 10 : 0), img ? 'шаг плана + фото' : 'шаг плана');
+    render(); rewardOnce('road:' + v, t.xp || 10, deedCoins('road') + (img ? 10 : 0), img ? 'шаг плана + фото' : 'шаг плана');
   },
   unroad(v) { delete S.road[v]; delete S.proof[v]; closeSheet(); save(); render(); toast('Отметку сняли', 'check'); },
   dil(v) { const d = S.daily[today()] || (S.daily[today()] = {}); const first = !d.dil; d.dil = v; haptic('sel'); save(); render(); if (first) { S.coins += 5; markActive(); save(); render(); toast('+5 вайбов · дилемма дня', 'coin'); flyCoins(5); } dilSheet(); checkDailyBonus(); },
@@ -2663,22 +2701,22 @@ friends() { go('friends'); },
     S.route = S.back.pop() || { name: 'app', p: { tab: 'home' } }; navDir = 'back'; save(); render();
     const after = dirRank().map((d) => d.id);
     const rows = after.slice(0, 3).map((did, i) => { const was = before.indexOf(did); const d = byId(DIRS, did) || {}; const up = was > i; return `<div class="list-item"><span class="num">${i + 1}</span><span class="grow lbl">${esc(d.name)}</span>${up ? `<span class="badge lime-b">↑ было ${was + 1}</span>` : ''}</div>`; }).join('');
-    const pr = byId(PROBES, id); const pf = pr && byId(PROFS, pr.profession);
-    sheet(`<p class="cap">Смена пройдена${first ? ' · +30 опыта · +15 вайбов' : ''}</p><p class="h2 mt4">${first ? 'Новая карта в коллекции' : 'Профиль обновился'}</p>
+    const pr = byId(PROBES, id); const pf = pr && byId(PROFS, pr.profession), got = first ? deedCoins('shift', 1) : 0;
+    sheet(`<p class="cap">Смена пройдена${first ? ` · +30 опыта · +${got} вайбов` : ''}</p><p class="h2 mt4">${first ? 'Новая карта в коллекции' : 'Профиль обновился'}</p>
       ${pf ? `<div class="row mt16"><span class="cc tried big flip">${ic(pf.direction)}<span>${esc(pf.name)}</span></span><div class="grow"><p class="lbl">${first ? 'Лаймовая карта — смена пройдена' : 'Карта уже в коллекции'}</p><p class="bs mt4" style="color:var(--text-2)">${collCount()} из ${PROFS.length} профессий открыто</p></div></div>` : ''}
       <p class="h3 mt24">Твой топ направлений сейчас</p><div class="stack mt12">${rows}</div>
       <p class="h3 mt24">Зашло?</p><div class="fitrow mt12"><button data-a="fit" data-v="${id}:1">Да, моё</button><button data-a="fit" data-v="${id}:-1">Не моё</button></div>
       ${pf ? `<button class="subbtn mt12" data-a="sheetprof" data-v="${pf.id}">Открыть карту профессии</button>` : ''}`);
-    if (first) { reward(30, 15, 'смена'); setTimeout(confetti, 150); checkDailyBonus(); }
+    if (first) { reward(30, got, 'смена'); setTimeout(confetti, 150); checkDailyBonus(); }
   },
   sheetprof(v) { closeSheet(); A.prof(v); },
   'redo-vibe'() { if (!DEMO && S.vibeAt && Date.now() - new Date(S.vibeAt) < 30 * 864e5) { toast('Архетип можно пересобрать раз в месяц', 'lock'); return; } if (vibeDone(S.vibe)) S.snap.vibe = S.vibe.a.slice(); S.vibeAt = today(); S.vibe = { i: 0, a: [], ord: [] }; S.ob = { step: 'vibe', i: 0, redo: true }; save(); go('start'); },
   'redo-cards'() { if (cardsFull(S.cards)) S.snap.cards = Object.assign({}, S.cards); S.cards = {}; S.ob = { step: 'cards', i: 0, redo: true }; save(); go('start'); },
-  paywall(v) { track('paywall_open', { from: S.route.name === 'app' ? S.route.p.tab : S.route.name, what: v || null }); go('paywall', ['sub', 'pass', 'report'].includes(v) ? { focus: v } : {}); },
+  paywall(v) { S.payWhat = v; S.proFrom = { ent: 'ent', radar: 'radar', prof: 'prof', uni: 'uni', compare: 'uni' }[S.route.name] || (v === 'probe' ? 'probe' : ''); ping('paywall'); track('paywall_open', { from: S.route.name === 'app' ? S.route.p.tab : S.route.name, what: v || null }); go('paywall', ['sub', 'pass', 'report'].includes(v) ? { focus: v } : {}); },
   lockpro() { S.hold = S.probeRun; S.probeRun = null; save(); closeSheet(); A.paywall('probe'); },
   paypick(v) { S.payPick = v; haptic('sel'); S.route.p = Object.assign({}, S.route.p, { touched: true }); save(); render(); },
   pay(v) {
-    track('pay_tap', { plan: v, from: (S.back[S.back.length - 1] || {}).name || null });
+    ping('pay'); track('pay_tap', { plan: v, from: (S.back[S.back.length - 1] || {}).name || null });
     const n = { sub: ['VibeU Pro · подписка', '450 Stars каждые 30 дней', '450'], pass: ['Пропуск «до ЕНТ»', '6 месяцев Pro и профессиональный отчёт', '1 800'], report: ['Профессиональный отчёт', 'Один раз', '500'] }[v];
     sheet(`<div class="row"><img src="icon.svg" alt="" width="48" height="48" style="border-radius:14px"><div class="grow"><p class="lbl">${n[0]}</p><p class="cap mt4" style="color:#9A9A94">${n[1]}</p></div></div>
       <div class="card mt16" style="background:#262626"><div class="row"><span class="bs grow" style="color:#9A9A94">К оплате сейчас</span><span class="h3" style="display:flex;align-items:center;gap:6px;color:#D4FF00">${n[2]} <span style="width:20px;height:20px;display:inline-flex">${starIcon}</span></span></div></div>
@@ -2686,7 +2724,7 @@ friends() { go('friends'); },
       <button class="mainbtn mt16" data-a="paid" data-v="${v}">Подтвердить и оплатить</button><button class="subbtn" style="background:#262626;color:#fff" data-a="closesheet">Отмена</button>`, 'starsheet');
   },
   paid(v) {
-    track('paid', { plan: v, from: (S.back[S.back.length - 1] || {}).name || null }); closeSheet(); if (v !== 'report') { S.pro = true; S.proPlan = v; } if (v !== 'sub') S.report = true;
+    track('paid', { plan: v, from: (S.back[S.back.length - 1] || {}).name || null }); closeSheet(); if (v !== 'report') { S.pro = true; S.proPlan = v; } if (v !== 'sub') S.report = true; if (v !== 'report') ping('paid');
     haptic('ok'); save(); if (v === 'report') { home('path'); go('report'); } else home('home');
     setTimeout(() => { confetti(); toast(v === 'report' ? 'Отчёт открыт' : v === 'pass' ? 'Pro и отчёт открыты' : 'Pro открыт: все пробы, разборы и вузы', 'star'); }, 150);
   },
@@ -2710,7 +2748,7 @@ friends() { go('friends'); },
     else { if (!S.onboarded) demoProfile(); if (v === 'app') home('home'); else { home('home'); go(v); } }
   },
   reset() { sheet(`<p class="h2">Сбросить прогресс?</p><p class="bs mt8" style="color:var(--text-2)">Тесты, профиль, вайбы и город начнутся с нуля.</p><button class="mainbtn mt24" data-a="resetok">Сбросить</button><button class="subbtn" data-a="closesheet">Отмена</button>`); },
-  resetok() { closeSheet(); const th = S.theme; runId++; C((W) => { [...W.city.keys()].forEach((k) => W.demolish(k)); W.mood(null); W.heroOff(); W.runnerOn(null); W.clearBeams(); W.beacon(null); }); homeScene.look = null; S = fresh(); S.theme = th; if (DEMO) { S.demoAll = true; S.pro = true; S.proPlan = 'pass'; S.report = true; } S.route = rootRoute(); Object.keys(shown).forEach((k) => delete shown[k]); save(); lastKey = ''; render(); }
+  resetok() { closeSheet(); const th = S.theme, ts = S.tester; runId++; C((W) => { [...W.city.keys()].forEach((k) => W.demolish(k)); W.mood(null); W.heroOff(); W.runnerOn(null); W.clearBeams(); W.beacon(null); }); homeScene.look = null; S = fresh(); S.theme = th; if (ts) S.tester = 1; if (DEMO) { S.demoAll = true; S.pro = true; S.proPlan = 'pass'; S.report = true; } S.route = rootRoute(); Object.keys(shown).forEach((k) => delete shown[k]); save(); lastKey = ''; render(); }
 };
 
 /* быстрый демо-профиль, чтобы сразу смотреть вкладки */
@@ -2796,5 +2834,23 @@ applyTheme();
   track('duo_open', { arch: f.arch });
   if (vibeDone({ a: vibeA() })) { S.back = S.onboarded ? [rootRoute()] : []; S.route = { name: 'compat', p: { id: f.id } }; save(); }
 })();
+/* кнопки бота: ?go=shift|ent|hold|dil|road|pro|home, ?t=1 — тестер, ?back=1 — бонус за возвращение для проверки */
+(function botIn() {
+  let q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
+  const g = q.get('go'); if (IN_TG && q.get('t') === '1' && !S.tester) { S.tester = 1; save(); }
+  noteVisit(q.get('back') === '1' && (S.tester || !IN_TG));
+  if (!g && !q.get('t')) return;
+  try { const u = new URL(location.href); ['go', 't', 'back'].forEach((k) => u.searchParams.delete(k)); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) {}
+  if (!g || !S.onboarded) return;
+  S.back = []; S.route = { name: 'app', p: { tab: g === 'road' ? 'path' : 'home' } }; save();
+  const h = S.hold && byId(PROBES, S.hold.id);
+  if (g === 'hold' && h) setTimeout(() => A.probe(S.hold.id), 0);
+  else if (g === 'shift' || g === 'hold') { const p = probeOfDay(); if (p && !S.probes[p.id] && (S.pro || !freeProbeUsed())) setTimeout(() => A.probe(p.id), 0); else if (!entDay().done) setTimeout(() => A.trainer(), 0); }
+  else if (g === 'ent') setTimeout(() => A.trainer(), 0);
+  else if (g === 'dil') setTimeout(() => A.dilemma(), 500);
+  else if (g === 'pro' && !ownPro()) setTimeout(() => A.paywall('bot'), 0);
+})();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ping('hide'); else { noteVisit(); ping('open'); } });
 render();
+ping('open');
 })();

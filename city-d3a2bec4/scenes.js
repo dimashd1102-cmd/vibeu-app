@@ -158,8 +158,8 @@ const DECO = { lime: '', paper: `<circle cx="236" cy="96" r="86" fill="${Y}"/>`,
 const BG = { lime: Y, paper: D, night: K };
 /* отклик на ответ: сработало — звёзды, мимо — «!» */
 const FX = {
-  ok: () => `<g class="fx">${[[34, 30], [92, 16], [176, 24], [262, 16], [330, 34], [342, 96], [18, 98]].map((q, i) => at(q[0], q[1], 1, star(0, 0, 1.15), 'brs', i * 0.05)).join('')}</g>`,
-  bad: () => `<g class="fx">${at(326, 34, 1, c(0, 0, 20, K, 0) + t(0, 9, '!', 26, Y), 'brs')}</g>`, mid: () => ''
+  ok: () => `<g class="fx">${[[34, 30], [92, 16], [176, 24], [262, 16], [330, 34], [342, 96], [18, 98]].map((q, i) => at(q[0], q[1], 1, star(0, 0, 1.15), 'spk', i * 0.05)).join('')}</g>`,
+  bad: () => `<g class="fx">${at(28, 30, 1, c(0, 0, 18, Y, 4) + t(0, 9, '!', 26, K), 'brs')}</g>`, mid: () => ''
 };
 const wrap = (bg, inner, st0, h) => `<svg viewBox="0 0 360 ${h || 180}" preserveAspectRatio="xMidYMid slice"><rect width="360" height="${h || 180}" fill="${BG[bg]}"/>${DECO[bg]}${inner}${st0 && FX[st0] ? FX[st0]() : ''}</svg>`;
 
