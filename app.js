@@ -1453,6 +1453,10 @@ const num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '\u00A0');
 const hasReport = () => !!(S.report || (S.pro && S.proPlan === 'pass'));
 const moveId = () => (LIV_CITIES().length ? (cityOf(byId(UNIS, myUnis()[0])) || LIV_CITIES()[0]).id : '');
 const li = (icon, t, d, a, v, tag) => `<button class="list-item" data-a="${a}" data-v="${v || ''}"><span class="num">${ic(icon)}</span><span class="grow"><span class="lbl" style="display:block">${t}</span><span class="cap" style="display:block;margin-top:2px">${d}</span>${tag ? `<span style="display:block;margin-top:6px">${tag}</span>` : ''}</span><span class="chev">${ic('chev')}</span></button>`;
+/* плитка с живой картинкой */
+const tl = (pic, cls, t, sub, a, v, extra, o) => `<button class="tl ${cls}" data-a="${a}" data-v="${v || ''}">${VS() ? scn(VS().tile(pic, o)) : ''}<span class="tl-t"><b>${t}</b><span>${sub}</span>${extra || ''}</span></button>`;
+/* «Математика + Информатика» → М и И; творческий экзамен — рисунок */
+const pairAB = (p0) => { const x = String(pairName(p0)).split('+').map((q) => q.trim()); return x.length === 2 ? { a: x[0][0].toUpperCase(), b: x[1][0].toUpperCase() } : {}; };
 TABS.adm = () => {
   const g = String(S.profile.grade || '10'), d = entDay(), run = S.ent.run && S.ent.run.d === today() ? S.ent.run : null, pair = GR && grPairs().length ? myPair() : null;
   const pent = questList().find((q) => q.id === 'p-ent'), rules = rulesSorted();
@@ -1466,12 +1470,12 @@ TABS.adm = () => {
         ${d.done ? '' : '<p class="cap mt8 nrew">+15 вайбов · +1 попытка в забеге</p>'}</div>${entWeek()}` : ''}
       <p class="sec"><span class="h3">Грант-радар</span>${S.profile.ent ? '<button class="textbtn sm" data-a="radar">Открыть</button>' : ''}</p>
       ${S.profile.ent && GR ? radarHero() : scoreBox(false)}
-      ${S.profile.ent ? '' : `<button class="subbtn mt8" data-a="radar">Как работает грант-радар</button>`}
-      <div class="stack mt12">
-        ${pair ? li('split', 'Пара предметов', `${S.profile.pair ? 'Твоя' : 'Подходит под твоё направление'}: ${esc(pairName(pair))}`, 'radar') : ''}
-        ${li('home', 'Переезд', 'Сколько стоит жить студенту и какие общаги', 'city', moveId())}
-        ${li('scale2', 'Сравнить вузы', S.favs.length >= 2 ? 'Твой шортлист бок о бок' : 'Добавь два вуза в шортлист', S.favs.length >= 2 ? 'compare' : 'unitabfav')}
-        ${pent ? li('doc', esc(pent.title), esc(pent.time || ''), 'quest', 'p-ent', partnerTag(true)) : ''}
+      <div class="bento mt12">
+        ${S.profile.ent ? '' : tl('radar', 'w', 'Как работает грант-радар', 'Введи балл — увидишь, куда его хватает', 'radar')}
+        ${pair ? tl('pair', 'w', 'Пара предметов', `${S.profile.pair ? 'Твоя' : 'Под твоё направление'}: ${esc(pairName(pair))}`, 'radar', '', '', pairAB(pair)) : ''}
+        ${tl('move', '', 'Переезд', 'Сколько стоит жить и какие общаги', 'city', moveId())}
+        ${tl('compare', '', 'Сравнить вузы', S.favs.length >= 2 ? 'Твой шортлист бок о бок' : 'Добавь два вуза в шортлист', S.favs.length >= 2 ? 'compare' : 'unitabfav')}
+        ${pent ? tl('mini', 'w', esc(pent.title), esc(pent.time || ''), 'quest', 'p-ent', partnerTag(true)) : ''}
       </div>
       ${steps.length ? `<p class="sec"><span class="h3">Твои шаги · ${esc(g)} класс</span><button class="textbtn sm" data-a="tab" data-v="path">Весь план</button></p>${roadList(steps)}` : ''}
       ${rules.length ? `<p class="sec"><span class="h3">Как дают гранты</span><span class="cap">листай →</span></p><div class="fcards scrollx">${rules.slice(0, 5).map(ruleCard).join('')}</div>` : ''}
@@ -2033,23 +2037,33 @@ SCREENS.prof = {
     const pf = byId(PROFS, p.id) || {}; const d = byId(DIRS, pf.direction) || {};
     const unis = UNIS.filter((u) => arr(u.directions).includes(pf.direction)).slice(0, 4);
     const probe = pf.probe && byId(PROBES, pf.probe);
-    const why = whyYou(pf);
+    const why = whyYou(pf), near = PROFS.filter((x) => x.direction === pf.direction && x.id !== pf.id).slice(0, 2);
     return {
-      back: true,
-      html: `<div class="pad {E}"><div class="row" style="gap:8px"><span class="badge">${ic(pf.direction)} ${esc(d.name || '')}</span>${tried(pf) ? '<span class="badge lime-b">Лаймовая карта</span>' : '<span class="badge">В коллекции</span>'}</div>
-        <p class="h1 mt12">${esc(pf.name)}</p><p class="body mt8">${esc(pf.what)}</p>
-        <div class="card mt16 why"><div class="row"><span class="lbl grow">Почему тебе может подойти</span>${S.pro ? '<span class="badge lime-b">Pro</span>' : ''}</div>
-          <p class="bs mt8">${esc(why[0])}</p>
-          ${S.pro ? why.slice(1).map((x) => `<p class="bs mt8">${esc(x)}</p>`).join('') : `<div class="lockwrap mt8"><div class="blur" aria-hidden="true">${why.slice(1).map((x) => `<p class="bs mt8">${esc(x)}</p>`).join('')}</div><button class="lockover2" data-a="paywall">${ic('lock')} Полный разбор под твой профиль — в Pro</button></div>`}</div>
-        <p class="sec"><span class="h3">День из жизни</span></p><div class="dayline">${arr(pf.day).map((x, i) => `<div class="dl"><span class="dlt">${['Утро', 'День', 'Вечер', 'Ночь'][i] || ''}</span><span class="bs grow">${escc(x)}</span></div>`).join('')}</div>
-        <p class="sec"><span class="h3">Что прокачать</span></p><div class="chips">${arr(pf.skills).map((x) => `<span class="chip" style="display:inline-flex;align-items:center">${esc(x)}</span>`).join('')}</div>
-        <div class="today mt24"><div class="tile"><span class="cap">Предметы ЕНТ</span><span class="lbl">${esc(pf.entSubjects || d.entSubjects || '—')}</span></div>
-          <div class="tile"><span class="cap">Зарплата</span><span class="lbl">${escc(pf.salary || '—')}</span><span class="cap">ориентир, данные проверяются</span></div></div>
-        <p class="sec"><span class="h3">Где учиться</span></p><div class="stack">${unis.map((u) => `<button class="list-item" data-a="uni" data-v="${u.id}"><span class="num">${ic('uni')}</span><span class="grow"><span class="lbl" style="display:block">${esc(u.short || u.name)}</span><span class="cap" style="display:block;margin-top:2px">${esc(u.city)}</span></span><span class="chev">${ic('chev')}</span></button>`).join('') || '<p class="bs">Вузы для этой профессии ещё подбираем.</p>'}</div></div>`,
+      back: true, key: 'prof-' + pf.id,
+      html: `<div class="jb {E}">${VS() ? scn(VS().prof(pf.id, myArch().id, pf.direction), 'jb-hero') : ''}<div class="pad">
+        <div class="row" style="gap:8px;flex-wrap:wrap"><span class="badge">${ic(pf.direction)} ${esc(d.name || '')}</span>${tried(pf) ? '<span class="badge lime-b">Лаймовая карта</span>' : '<span class="badge">В коллекции</span>'}</div>
+        <p class="jb-n mt12">${esc(pf.name)}</p><p class="body mt8">${esc(pf.what)}</p>
+        <div class="jb-why mt16"><span class="jb-face" aria-hidden="true">${window.VibeHeroes ? window.VibeHeroes.head(myArch().id, 'wink') : ''}</span><div class="grow"><div class="row"><span class="lbl grow">Почему тебе может подойти</span>${S.pro ? '<span class="badge lime-b">Pro</span>' : ''}</div>
+          <p class="bs mt8">${esc(why[0])}</p></div></div>
+          ${S.pro ? `<div class="jb-more">${why.slice(1).map((x) => `<p class="bs">${esc(x)}</p>`).join('')}</div>` : `<div class="lockwrap jb-more"><div class="blur" aria-hidden="true">${why.slice(1).map((x) => `<p class="bs">${esc(x)}</p>`).join('')}</div><button class="lockover2" data-a="paywall">${ic('lock')} Полный разбор под твой профиль — в Pro</button></div>`}
+        <p class="sec"><span class="h3">День из жизни</span><span class="cap">листай →</span></p><div class="jb-day scrollx">${arr(pf.day).map((x, i) => `<div class="jb-m">${VS() ? scn(VS().moment(pf.id, i)) : ''}<p class="cap">${['Утро', 'День', 'Вечер', 'Ночь'][i] || ''}</p><p class="lbl">${escc(x)}</p></div>`).join('')}</div>
+        <p class="sec"><span class="h3">Что прокачать</span></p><div class="jb-sk">${arr(pf.skills).map((x, i) => `<div class="${i === 1 ? 'on' : ''}"><span>${starSvg(2.6)}</span><b>${esc(x)}</b></div>`).join('')}</div>
+        <p class="sec"><span class="h3">Деньги и ЕНТ</span></p><div class="stack" style="gap:8px">
+          <div class="jb-f lime-f"><div class="grow"><p class="cap">Зарплата</p><p class="h3 mt4">${escc(pf.salary || '—')}</p><p class="cap mt8">ориентир, данные проверяются</p></div>${VS() ? scn(VS().prop('coins'), 'jb-p') : ''}</div>
+          <div class="jb-f dark-f"><div class="grow"><p class="cap">Предметы ЕНТ</p><p class="h3 mt4">${esc(pf.entSubjects || d.entSubjects || '—')}</p></div>${VS() ? scn(VS().prop('books'), 'jb-p') : ''}</div></div>
+        <p class="sec"><span class="h3">Где учиться</span>${unis.length > 1 ? '<span class="cap">листай →</span>' : ''}</p>${unis.length ? `<div class="jb-day scrollx">${unis.map((u) => { const ph = photoOf(u); return `<button class="jb-u" data-a="uni" data-v="${u.id}"><span class="jb-ph">${ph ? `<img src="${esc(ph.file)}" alt="" loading="lazy">` : uniLogo(u, 'big')}</span><b>${esc(u.short || u.name)}</b><span class="cap">${esc(u.city)}</span></button>`; }).join('')}</div>` : '<p class="bs">Вузы для этой профессии ещё подбираем.</p>'}
+        ${near.length ? `<p class="sec"><span class="h3">Рядом по духу</span></p><div class="bento">${near.map((x) => `<button class="tl" data-a="prof" data-v="${x.id}">${VS() ? scn(VS().prof(x.id, myArch().id, x.direction)) : ''}<span class="tl-t"><b>${esc(x.name)}</b></span></button>`).join('')}</div>` : ''}</div></div>`,
       main: probe ? { text: tried(pf) ? 'Пройти пробу ещё раз' : 'Проживи смену — 3 минуты', a: 'probe', v: probe.id } : null
     };
   }
 };
+
+/* живые сцены — city/scenes.js; если файл не загрузился, экраны работают без картинок */
+const VS = () => window.VibeScenes;
+const scn = (svg, cls, id) => svg ? `<div class="scn ${cls || ''}" ${id ? `id="${id}"` : ''} aria-hidden="true">${svg}</div>` : '';
+/* сработал ответ или нет: по мини-игре или по сумме шкал */
+const resKind = (res) => { if (!res) return ''; if (res.ok != null) return res.ok ? 'ok' : 'bad'; const n = Object.values(res.fx || {}).reduce((a, b) => a + Number(b || 0), 0); return n > 0 ? 'ok' : n < 0 ? 'bad' : 'mid'; };
+const HEAD_EMO = { ok: 'joy', bad: 'panic', mid: 'think' };
 
 /* Проба профессии — симулятор смены: три шкалы, выборы с последствиями и мини-игры
    kind: choice (выбор), spot (найди проблему), split (распредели ресурс), order (расставь по порядку) */
@@ -2082,7 +2096,7 @@ function probeStepHTML(st, r) {
 }
 const STEP_HINT = { spot: 'Тапни по строке с проблемой', split: 'Жми + и −, пока не раскидаешь всё', order: 'Тапай по порядку: что первым, что вторым' };
 function probeInit() {
-  const r = S.probeRun, pr = r && byId(PROBES, r.id), st = pr && pr.steps[r.i]; if (!r) return; r.tmp = null; if (!st) return;
+  const r = S.probeRun, pr = r && byId(PROBES, r.id), st = pr && pr.steps[r.i]; if (!r) return; r.tmp = null; r.last = -1; if (!st) return;
   const k = stepKind(st);
   if (k === 'split') r.tmp = arr(st.items).map(() => 0);
   if (k === 'order') { const base = arr(st.items).map((_, i) => i); let o = shuffle(base), guard = 0; while (o.every((x, i) => x === i) && base.length > 1 && guard++ < 20) o = shuffle(base); r.ord = r.ord || {}; r.ord[r.i] = o; r.tmp = []; }
@@ -2095,7 +2109,7 @@ SCREENS.probe = {
     const r = S.probeRun, n = pr.steps.length, g = probeGames(pr);
     if (r.i === -1) {
       return { surface: 'carbon', back: true, key: 'probe-intro-' + pr.id,
-        html: `<div class="stagehead {E}"><span class="pbig">${ic(probeDir(pr), 1.6)}</span><span class="timepill mt24" style="background:var(--vu-lime);color:#111">${ic('play')} Проба профессии · 3 мин</span>
+        html: `<div class="stagehead {E}">${VS() ? scn(VS().prof(pr.profession, myArch().id, probeDir(pr)), 'jb-in') : `<span class="pbig">${ic(probeDir(pr), 1.6)}</span>`}<span class="timepill mt16" style="background:var(--vu-lime);color:#111">${ic('play')} Проба профессии · 3 мин</span>
           <p class="display mt16" style="color:var(--vu-lime)">${esc(pr.title)}</p>${pr.role ? `<p class="h3 mt12">${esc(pr.role)}</p>` : ''}<p class="body mt12">${esc(pr.intro)}</p>
           ${arr(pr.meters).length ? `<div class="mprev mt24"><p class="cap">За сменой следят три шкалы</p>${metersHTML(pr, { res: [] })}</div>` : ''}
           <p class="cap mt16">${n} решений${g ? `, из них ${g} ${plural(g, 'мини-игра', 'мини-игры', 'мини-игр')}` : ''}. Правильных ответов нет — есть последствия.</p></div>`,
@@ -2118,17 +2132,19 @@ SCREENS.probe = {
     if (res) main = { text: r.i + 1 < n ? 'Дальше' : 'Итог смены', a: 'pnext' };
     else if (kind === 'split') main = { text: 'Готово', a: 'psplitok', disabled: arr(r.tmp).reduce((s, x) => s + x, 0) !== st.total };
     else if (kind === 'order') main = { text: 'Готово', a: 'porderok', disabled: arr(r.tmp).length < arr(st.items).length };
+    const rk = resKind(res), scene = VS() ? VS().shift(pr.id, r.i, { arch: myArch().id, res: rk, sel: kind === 'order' ? (res ? r.picks[r.i] : r.tmp) : null, al: kind === 'split' ? (res ? r.picks[r.i] : r.tmp) : null, total: st.total, last: r.last }) : '';
     const label = res ? (res.label || (res.ok === true ? 'В точку' : res.ok === false ? 'Почти' : 'Последствие')) : '';
     return { back: true, key: 'probe-' + pr.id + '-' + r.i,
       html: `<div class="qwrap pstep {E}"><div class="pdots" aria-label="Шаг ${r.i + 1} из ${n}">${pr.steps.map((_, k) => `<i class="${k < r.i ? 'done' : k === r.i ? 'now' : ''}"></i>`).join('')}</div>
+        ${scn(scene, 'sh' + (!res && (kind === 'split' || kind === 'order') ? ' stick' : ''), 'scn')}
         ${metersHTML(pr, r, res && res.fx)}
         <p class="cap mt16">${esc(pr.role || pr.title)} · решение ${r.i + 1} из ${n}</p><p class="qtitle sm">${esc(st.text)}</p>
         ${!res && STEP_HINT[kind] ? `<p class="hint">${ic('bolt')} ${STEP_HINT[kind]}</p>` : ''}
         ${probeStepHTML(st, r)}
-        ${res ? `<div class="inv mt16 pop pres" id="pres"><p class="cap" style="color:inherit;opacity:.6">${esc(label)}</p><p class="body mt4">${esc(res.text || '')}</p></div>` : ''}</div>`,
+        ${res ? `<div class="inv mt16 pop pres" id="pres">${window.VibeHeroes ? `<span class="pres-h" aria-hidden="true">${window.VibeHeroes.head(myArch().id, HEAD_EMO[rk])}</span>` : ''}<div class="grow"><p class="cap" style="color:inherit;opacity:.6">${esc(label)}</p><p class="body mt4">${esc(res.text || '')}</p></div></div>` : ''}</div>`,
       main };
   },
-  after() { const el = document.getElementById('pres'); if (el && el.dataset.s !== '1') { el.dataset.s = '1'; setTimeout(() => { try { el.scrollIntoView({ behavior: 'smooth', block: 'end' }); } catch (e) {} }, 60); } }
+  after() { const sc = document.getElementById('scn'), pr0 = S.probeRun; if (sc && pr0 && VS()) VS().sync(sc, pr0.id + '-' + pr0.i); const el = document.getElementById('pres'); if (el && el.dataset.s !== '1') { el.dataset.s = '1'; setTimeout(() => { try { el.scrollIntoView({ behavior: 'smooth', block: 'end' }); } catch (e) {} }, 60); } }
 };
 
 SCREENS.uni = {
@@ -2616,7 +2632,7 @@ friends() { go('friends'); },
   psplit(v) {
     const r = S.probeRun, st = probeStep(); if (!st || r.res[r.i]) return; const [k, d] = String(v).split(':').map(Number); const al = r.tmp || (r.tmp = arr(st.items).map(() => 0));
     const left = st.total - al.reduce((s, x) => s + x, 0); if ((d > 0 && left <= 0) || (d < 0 && al[k] <= 0)) return;
-    al[k] += d; haptic('sel'); save(); render();
+    al[k] += d; r.last = d > 0 ? k : -1; haptic('sel'); save(); render();
   },
   psplitok() {
     const r = S.probeRun, st = probeStep(); if (!st || r.res[r.i]) return; const al = arr(r.tmp);
