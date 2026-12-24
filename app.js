@@ -627,26 +627,25 @@ const grHist = (uid, code) => arr(GR && GR.scores).filter((x) => x.uni === uid &
 const grBase = (h) => h[0].general;
 const grSpan = (h) => { const v = h.map((x) => x.general), y = h.map((x) => x.year); return { lo: Math.min(...v), hi: Math.max(...v), from: Math.min(...y), to: Math.max(...y), n: h.length }; };
 const spanText = (s) => s.n < 2 ? `в ${s.to} году — ${s.lo}` : `за ${s.from}–${s.to} — ${s.lo === s.hi ? s.lo : `от ${s.lo} до ${s.hi}`}`;
-/* насколько прошлые годы предсказывали следующий: для каждой пары «вуз + группа программ» считаем базу по годам до N и сравниваем с годом N */
+/* насколько за год сдвигается минимальный балл: посчитано по официальным спискам министерства за 2024–2026, вся страна (grants.json → shift: [сдвиг, сколько раз]) */
 const GSTAT = (() => {
-  const by = {}; arr(GR && GR.scores).forEach((x) => { if (x.general) (by[x.uni + ' ' + x.group] = by[x.uni + ' ' + x.group] || []).push(x); });
-  const d = [], ys = new Set(); Object.values(by).forEach((l) => { l.sort((a, b) => b.year - a.year).forEach((x, i) => { const old = l.slice(i + 1); if (old.length && old[0].year === x.year - 1) { d.push(x.general - grBase(old)); ys.add(x.year).add(old[old.length - 1].year); } }); });
-  if (d.length < 40) return null;
-  const hit = (a, b) => { let k = 0, n = 0; for (let g = a; g <= b; g++) d.forEach((s) => { n++; if (g >= s) k++; }); return Math.round(k / n * 20) * 5; };
-  return { n: d.length, pairs: Object.values(by).filter((l) => l.length > 1).length, from: Math.min(...ys), to: Math.max(...ys), avg: Math.round(d.reduce((a, x) => a + Math.abs(x), 0) / d.length), ok: hit(5, 15), mid: hit(-5, 4), far: hit(-15, -6), at: (g) => hit(g - 2, g + 2) };
+  const s = GR && GR.shift, d = arr(s && s.d); if (!d.length) return null;
+  const n = d.reduce((a, x) => a + x[1], 0);
+  const hit = (a, b) => { let k = 0; for (let g = a; g <= b; g++) d.forEach(([v, c]) => { if (g >= v) k += c; }); return Math.round(k / (n * (b - a + 1)) * 20) * 5; };
+  return { n, pairs: s.pairs, unis: s.unis, from: s.from, to: s.to, avg: Math.round(d.reduce((a, [v, c]) => a + Math.abs(v) * c, 0) / n), ok: hit(5, 15), mid: hit(-5, 4), far: hit(-15, -6), at: (g) => hit(g - 2, g + 2) };
 })();
 /* год конкурса ученика: 11 класс сдаёт ближайшим летом, 10 и 9 — позже. Учебный год начинается в сентябре */
 const contestYear = () => { const t = today(), y = +t.slice(0, 4) + (+t.slice(5, 7) >= 9 ? 1 : 0), g = Number(S.profile.grade) || 11; return y + Math.max(0, 11 - g); };
-const estLine = () => { const y = contestYear(), l = GSTAT ? GSTAT.to : 0; return `Это оценка до итогов конкурса ${y}${GSTAT ? `: за год минимальный балл сдвигался в среднем на ${GSTAT.avg}` : ''}.${l && y > l + 1 ? ' До твоего года он может сдвинуться ещё.' : ''}`; };
+const estLine = () => { const y = contestYear(), l = GSTAT ? GSTAT.to : 0; return `Это оценка до итогов конкурса ${y}${GSTAT ? `: за год минимальный балл сдвигался в среднем на ${GSTAT.avg} ${plural(GSTAT.avg, 'балл', 'балла', 'баллов')}, чаще вверх` : ''}.${l && y > l + 1 ? ' До твоего года он может сдвинуться ещё.' : ''}`; };
 /* по точному зазору, а не по всей зоне: −2 и −29 — разные истории */
-const oddsLine = (gap) => { if (!GSTAT) return ''; const p = GSTAT.at(gap), n = GSTAT.pairs; return `По ${n} ${plural(n, 'программе', 'программам', 'программам')} разных вузов: через год такого балла ${p >= 95 ? 'хватало почти всегда' : p <= 5 ? 'почти никогда не хватало' : `хватало в ${p} случаях из 100`}.`; };
+const oddsLine = (gap, med) => { if (!GSTAT) return ''; const p = GSTAT.at(gap), n = GSTAT.pairs; return `По ${n} ${plural(n, 'программе', 'программам', 'программам')} в ${GSTAT.unis} ${plural(GSTAT.unis, 'вузе', 'вузах', 'вузах')} страны: через год такого балла ${p >= 95 ? 'хватало почти всегда' : p <= 5 ? 'почти никогда не хватало' : `хватало в ${p} случаях из 100`}.${med ? ' Это общий конкурс. Медицина идёт по госзаказу, там балл двигался меньше.' : ''}`; };
 function estCard() {
   if (!GSTAT) return '';
   const row = (k, t, s) => `<div class="eo"><span class="grow"><span class="lbl">${t}</span><span class="cap">${s}</span></span><span class="eob" aria-hidden="true"><i class="${k}" style="width:${GSTAT[k]}%"></i></span><b>${GSTAT[k]} из 100</b></div>`;
   return `<p class="sec"><span class="h3">Насколько это точно</span></p><div class="card"><p class="bs">${estLine()} Поэтому смотрим не только на цифру, но и на запас.</p>
     <p class="cap mt12">Как часто такого балла хватало через год</p>
     ${row('ok', 'Реально', 'на 5–15 выше минимума')}${row('mid', 'На грани', 'от −5 до +4')}${row('far', 'Пока далеко', 'на 6–15 ниже')}
-    <details class="more mt8"><summary class="textbtn sm">Как считали</summary><p class="cap mt4">Взяли ${GSTAT.pairs} ${plural(GSTAT.pairs, 'пару', 'пары', 'пар')} «вуз + группа программ» за ${GSTAT.from}–${GSTAT.to} годы и проверили, хватило бы такого балла в следующем году. Доли округлили до пяти. Это общий конкурс, без квот, а по медицине — госзаказ Минздрава. При равных баллах решают ещё и другие правила конкурса. Баллы — с grantkz.com, он считает их по спискам министерства. Точный минимум становится известен только после конкурса: в 2026 году списки вышли 7 августа.</p></details></div>`;
+    <details class="more mt8"><summary class="textbtn sm">Как считали</summary><p class="cap mt4">Взяли ${GSTAT.pairs} ${plural(GSTAT.pairs, 'пару', 'пары', 'пар')} «вуз + группа программ» из ${GSTAT.unis} ${plural(GSTAT.unis, 'вуза', 'вузов', 'вузов')} страны и проверили, хватило бы такого балла в следующем году. Считали сами по спискам обладателей грантов, которые публикует министерство, за ${GSTAT.from}–${GSTAT.to} годы. Доли округлили до пяти. Это общий конкурс, без квот. В медицине гранты идут по госзаказу Минздрава: там балл двигался меньше. При равных баллах решают ещё и другие правила конкурса. Точный минимум становится известен только после конкурса: в 2026 году списки вышли 7 августа.</p></details></div>`;
 }
 /* куда в этот вуз шли с грантом: группа, сколько человек, минимальный балл общего конкурса */
 const grPage = (id) => { const s = arr(GR.scores).find((x) => x.uni === id && /\/vuz\/\d+\//.test(x.source || '')); return s ? s.source.replace(/(\/vuz\/\d+\/).*$/, '$1') : 'https://grantkz.com/ru/vuz/'; };
@@ -657,7 +656,7 @@ function grantGroups(u) {
   return `<p class="sec"><span class="h3">Куда сюда шли с грантом</span><span class="cap">2026</span></p><div class="card grg"><p class="bs">${esc(u.short || u.name)} ${plural(sum, 'выбрал', 'выбрали', 'выбрали')} ${sum.toLocaleString('ru-RU')} ${plural(sum, 'обладатель', 'обладателя', 'обладателей')} гранта. Справа — минимальный балл по общему конкурсу. По сельской квоте он бывает ниже.</p>
     ${l.slice(0, 5).map(row).join('')}
     ${l.length > 5 ? `<details class="more"><summary class="textbtn sm">Ещё ${l.length - 5} ${plural(l.length - 5, 'группа', 'группы', 'групп')}</summary>${l.slice(5).map(row).join('')}</details>` : ''}
-    <p class="cap mt8">${l.some((x) => !x[2]) ? 'Прочерк — балла по общему конкурсу на grantkz.com нет: например, когда человек в группе меньше трёх. ' : ''}${star ? '* — балл из списка госзаказа: в списке общего конкурса этой группы у вуза нет. ' : ''}К 2027-му баллы могут сдвинуться.</p><p class="src mt4"><a href="${esc(grPage(u.id))}" target="_blank" rel="noopener">grantkz.com</a> по спискам министерства</p></div>`;
+    <p class="cap mt8">${l.some((x) => !x[2]) ? 'Прочерк — по общему конкурсу сюда никто не прошёл или прошли один-два человека. Остальные — по квотам или госзаказу. ' : ''}${star ? '* — балл по госзаказу: по общему конкурсу прошли меньше трёх человек или никто. ' : ''}К 2027-му баллы могут сдвинуться.</p><p class="src mt4">Сколько человек — <a href="${esc(grPage(u.id))}" target="_blank" rel="noopener">grantkz.com</a>, баллы — из списков министерства за 2026 год. На grantkz.com балл местами ниже: там в минимум попали и квоты, и госзаказ для западных регионов.</p></div>`;
 }
 function passFor(u, dir) {
   if (GR) {
@@ -2227,7 +2226,7 @@ function radarRowHTML(r, score, pro) {
       <span class="rgap"><b>${d >= 0 ? '+' + d : '−' + (-d)}</b><span>${d >= 0 ? 'запас' : 'до гранта'}</span></span></span>
     <span class="rbar"><i style="width:${pct(score)}%"></i><em style="left:${pct(r.span.lo)}%;width:${Math.max(0, (r.span.hi - r.span.lo) / 140 * 100).toFixed(1)}%"></em></span>
     <span class="rmeta"><span>ты <b>${esc(score)}</b></span><span>минимум на грант ${spanText(r.span)}</span></span>
-    ${GSTAT ? `<span class="cap">${oddsLine(d)}</span>` : ''}
+    ${GSTAT ? `<span class="cap">${oddsLine(d, r.last.order)}</span>` : ''}
     ${low ? `<span class="cap warn">Сначала добери порог для поступления — ${esc(thr.total)}</span>` : ''}
     ${r.last.note ? `<span class="cap">${escc(r.last.note)}</span>` : ''}
     <span class="src">${esc(r.g.code)}${r.last.note ? '' : ' · общий конкурс'}${r.last.grants ? ` · грантов: ${esc(r.last.grants)}` : ''}${hist} · ${esc(host(r.last.source || ''))}</span></button>`;
@@ -2297,7 +2296,7 @@ SCREENS.radar = {
         ` : ''}
         ${rules.length ? `<p class="sec"><span class="h3">Как дают гранты</span><span class="cap">листай →</span></p><div class="fcards scrollx">${rules.slice(0, 5).map(ruleCard).join('')}</div>${rules.length > 5 ? `<details class="more mt8"><summary class="textbtn">Ещё ${rules.length - 5} — квоты, сроки, равные баллы</summary><div class="stack mt8">${rules.slice(5).map((r, i) => `<div class="card"><p class="lbl">${esc(clean(r.title) || firstSent(r.text))}</p><div class="mt4">${ruleBody(r)}</div></div>`).join('')}</div></details>` : ''}` : ''}
         ${thrHTML(ent)}
-        <p class="note mt16">Гарантии нет ни у кого: минимальный балл каждый год свой — он зависит от числа грантов и конкурса. Считаем по общему конкурсу без квот, у медицины — по госзаказу Минздрава. Данные — grantkz.com по спискам МНВО. Нашёл ошибку — пиши в бот.</p></div>`
+        <p class="note mt16">Гарантии нет ни у кого: минимальный балл каждый год свой — он зависит от числа грантов и конкурса. Считаем по общему конкурсу без квот, у медицины — по госзаказу Минздрава. Баллы — с grantkz.com, за 2024–2026 годы мы сверили их со списками министерства. Нашёл ошибку — пиши в бот.</p></div>`
     };
   }
 };
@@ -2532,7 +2531,7 @@ SCREENS.uni = {
         <div class="links mt12"><button class="follow ${fol ? 'on' : ''}" data-a="follow" data-v="${u.id}">${ic('bell')} ${fol ? 'Слежу' : 'Следить'}</button>${links.map(([url, i, n]) => `<a class="follow" href="${esc(url)}" target="_blank" rel="noopener">${ic(i)} ${n}</a>`).join('')}</div>
         <div class="match"><span class="mt ${m.dirOk ? 'ok' : ''}">${ic(m.dir || 'uni')} ${esc((byId(DIRS, m.dir) || {}).name || '')}</span><span class="mt ${vibeOk(m.vibe) ? 'ok' : ''}">${cap1(vibeWord(m))}</span>${u.dorm ? '<span class="mt">Общага есть</span>' : u.dorm === false ? '<span class="mt">Без общаги</span>' : ''}${u.grant ? '<span class="mt">Есть гранты</span>' : ''}</div>${progLine(m)}
         <div class="hero mt24"><p class="cap">Шанс на грант · ${esc((byId(DIRS, m.dir) || {}).name || '')}</p>
-          ${ch ? `<p class="chance mt4 pop">${cap1(ch.w)}</p>${ch.p ? `<p class="bs mt8">Твой балл — ${esc(S.profile.ent)}. ${ch.p.many ? `Считаем по программе, куда попасть легче всего, — «${esc(ch.p.gname)}». На остальные нужно больше. ` : ''}Минимальный балл на грант ${ch.p.span ? spanText(ch.p.span) : `в ${esc(ch.p.year || 'прошлом году')} — ${esc(ch.p.value)}`}.${ch.p.order ? ' Это балл по госзаказу Минздрава: в общем конкурсе такой группы не было.' : ''}</p>${ch.gap != null ? `<p class="bs mt4">${oddsLine(ch.gap)}</p>` : ''}` : ''}` : `<p class="h3 mt4">Вбей балл пробника — посчитаем</p>`}
+          ${ch ? `<p class="chance mt4 pop">${cap1(ch.w)}</p>${ch.p ? `<p class="bs mt8">Твой балл — ${esc(S.profile.ent)}. ${ch.p.many ? `Считаем по программе, куда попасть легче всего, — «${esc(ch.p.gname)}». На остальные нужно больше. ` : ''}Минимальный балл на грант ${ch.p.span ? spanText(ch.p.span) : `в ${esc(ch.p.year || 'прошлом году')} — ${esc(ch.p.value)}`}.${ch.p.order ? ' Это балл по госзаказу Минздрава: в общем конкурсе такой группы не было.' : ''}</p>${ch.gap != null ? `<p class="bs mt4">${oddsLine(ch.gap, ch.p.order)}</p>` : ''}` : ''}` : `<p class="h3 mt4">Вбей балл пробника — посчитаем</p>`}
           <div class="score mt12"><label class="sr" for="ent">Балл пробника из 140</label><input id="ent" inputmode="numeric" maxlength="3" placeholder="из 140" value="${esc(S.profile.ent || '')}"><button data-a="ent">Пересчитать</button></div>
           <p class="note mt8" style="color:#111">${pass ? estLine() + ' Не гарантия.' : 'Это оценка, а не гарантия.'}${pass && pass.source ? ` Источник: <a href="${esc(pass.source)}" target="_blank" rel="noopener">${esc(host(pass.source))}</a>` : ''}</p>
           ${GR ? `<button class="textbtn" style="color:#111" data-a="radar">Открыть грант-радар</button>` : ''}</div>
