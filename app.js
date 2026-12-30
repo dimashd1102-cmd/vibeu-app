@@ -3287,11 +3287,13 @@ const A = {
     APP.appendChild(box); setTimeout(() => document.addEventListener('click', function f() { box.remove(); document.removeEventListener('click', f); }), 0);
   },
   botcmd(v) {
-    if (IN_TG) { closeSheet(); sheet(`<p class="cap">${esc(v)}</p><p class="body mt8">${esc(BOT_ANSWERS[v] || '')}</p><button class="subbtn mt16" data-a="closesheet">Понятно</button>`); return; }
+    if (IN_TG) { closeSheet(); const pay = v === '/paysupport'; /* в окне приложения писать некуда: «сюда» меняем на чат с ботом и даём кнопку */
+      sheet(`<p class="cap">${esc(v)}</p><p class="body mt8">${esc(pay ? (BOT_ANSWERS[v] || '').replace('Напиши сюда', 'Напиши в чат с ботом') : BOT_ANSWERS[v] || '')}</p>${pay ? '<button class="mainbtn mt16" data-a="botchat">Открыть чат с ботом</button>' : ''}<button class="subbtn${pay ? '' : ' mt16'}" data-a="closesheet">Понятно</button>`); return; }
     if (v === '/start') { S.chat.push(['out', '/start']); save(); if (S.route.name === 'bot') render(); else go('bot'); return; }
     S.chat.push(['out', v], ['in', BOT_ANSWERS[v] || '']); save();
     if (S.route.name === 'bot' && !(S.route.p || {}).later) render(); else go('bot');
   },
+  botchat() { closeSheet(); try { TG.openTelegramLink(BOT_URL); } catch (e) {} },
   botgo(v) {
     if (!S.onboarded) demoProfile();
     if (v.startsWith('tab:')) home(v.slice(4));
